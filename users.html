@@ -1,0 +1,182 @@
+v<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>ইউজার — Premium Ledger</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@700;800&display=swap" rel="stylesheet">
+<script src="shared.js"></script>
+<style>
+.user-row{display:flex;align-items:center;gap:10px;padding:14px;background:var(--s1);border:1px solid var(--bd);border-radius:14px;margin-bottom:8px;}
+.ua{width:40px;height:40px;border-radius:12px;background:rgba(99,102,241,.2);display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:800;color:var(--p3);flex-shrink:0;}
+.ui{flex:1;min-width:0;}
+.ui strong{display:block;font-size:14px;font-weight:700;}
+.ui small{color:var(--muted);font-size:11px;}
+.ur{display:flex;align-items:center;gap:6px;flex-shrink:0;}
+.badge{display:inline-block;padding:3px 8px;border-radius:20px;font-size:10px;font-weight:700;}
+.badge.admin{background:rgba(99,102,241,.2);color:var(--p2);}
+.badge.user{background:rgba(34,211,165,.15);color:var(--green);}
+.badge.blocked{background:rgba(248,113,113,.15);color:var(--red);}
+
+.hero-bar{background:linear-gradient(135deg,#1e1b4b,#312e81);border-radius:18px;padding:18px;display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;box-shadow:0 12px 30px rgba(99,102,241,.2);}
+.hero-bar .hv{font-family:'Space Grotesk',sans-serif;font-size:28px;font-weight:800;letter-spacing:-1px;color:#c7d2fe;margin-top:4px;}
+.hero-bar small{font-size:10px;opacity:.7;letter-spacing:1px;text-transform:uppercase;}
+</style>
+</head>
+<body>
+<div id="topbar"></div>
+
+<div class="pw">
+  <div class="ph fu">
+    <h1>◉ ইউজার</h1>
+    <p>অ্যাকাউন্ট পরিচালনা করুন</p>
+  </div>
+
+  <div class="hero-bar fu">
+    <div><small>মোট ইউজার</small><div class="hv" id="totalUsers">0 জন</div></div>
+    <div style="text-align:right"><small>Admin</small><div class="hv" style="font-size:20px" id="adminCount">0</div></div>
+  </div>
+
+  <!-- Create form -->
+  <div class="card fu" style="animation-delay:.06s">
+    <div class="card-h">নতুন ইউজার তৈরি করুন</div>
+    <div class="field">
+      <label>Username</label>
+      <input type="text" id="newUser" placeholder="username (ছোট হাতে, স্পেস ছাড়া)" autocomplete="off">
+    </div>
+    <div class="field">
+      <label>Password</label>
+      <input type="password" id="newPass" placeholder="শক্তিশালী পাসওয়ার্ড">
+    </div>
+    <div class="field">
+      <label>Role</label>
+      <select id="newRole">
+        <option value="user">User — সাধারণ ব্যবহারকারী</option>
+        <option value="admin">Admin — সম্পূর্ণ অ্যাক্সেস</option>
+      </select>
+    </div>
+    <button class="btn btn-p btn-w" id="createBtn" onclick="createUser()">◉ ইউজার তৈরি করুন</button>
+  </div>
+
+  <!-- Users list -->
+  <div class="mt fu" style="animation-delay:.1s">
+    <div class="sec-h" style="margin-bottom:12px">
+      <h3 class="card-h">সকল ইউজার</h3>
+      <button class="btn btn-ghost btn-sm" onclick="loadUsers()">🔄</button>
+    </div>
+    <div id="usersList"><div class="empty"><div class="ico">⏳</div>লোড হচ্ছে...</div></div>
+  </div>
+</div>
+
+<div id="bottomnav"></div>
+
+<!-- Edit modal -->
+<div class="overlay" id="editModal">
+  <div class="modal">
+    <div class="modal-drag"></div>
+    <div class="modal-h">🔑 পাসওয়ার্ড পরিবর্তন</div>
+    <input type="hidden" id="editUser">
+    <div class="field"><label>Username</label><input type="text" id="editUserShow" disabled style="opacity:.5"></div>
+    <div class="field"><label>নতুন Password</label><input type="password" id="editPass" placeholder="নতুন পাসওয়ার্ড"></div>
+    <div class="modal-btns">
+      <button class="btn btn-ghost" onclick="closeModal()">বাতিল</button>
+      <button class="btn btn-p" onclick="savePass()">পরিবর্তন করুন</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const session=requireAdminPage();
+if(session){
+  renderNav("users");
+  loadUsers();
+}
+
+async function loadUsers(){
+  try{
+    const res=await api("getAllUsers");
+    if(!res.success){toast(res.message,"error");return;}
+    const users=res.users;
+    document.getElementById("totalUsers").textContent=users.length+" জন";
+    document.getElementById("adminCount").textContent=users.filter(u=>u.role==="admin").length+" জন";
+
+    const c=document.getElementById("usersList");
+    if(!users.length){c.innerHTML='<div class="empty"><div class="ico">👥</div>কোনো ইউজার নেই।</div>';return;}
+
+    c.innerHTML=users.map(u=>`
+      <div class="user-row">
+        <div class="ua">${u.username[0].toUpperCase()}</div>
+        <div class="ui">
+          <strong>${esc(u.username)}</strong>
+          <small>${u.createdAt||"—"}</small>
+        </div>
+        <div class="ur">
+          <span class="badge ${u.status==="blocked"?"blocked":u.role}">${u.status==="blocked"?"🚫 ব্লক":u.role==="admin"?"👑 Admin":"👤 User"}</span>
+          <button class="btn btn-ghost btn-sm" onclick="openEdit('${esc(u.username)}')">🔑</button>
+          ${u.username!=="admin"?`
+            <button class="btn btn-sm" style="background:${u.status==="blocked"?"rgba(34,211,165,.12)":"rgba(248,113,113,.12)"};color:${u.status==="blocked"?"var(--green)":"var(--red)"};border:1px solid ${u.status==="blocked"?"rgba(34,211,165,.2)":"rgba(248,113,113,.2)"}" onclick="toggleBlock('${esc(u.username)}')">${u.status==="blocked"?"আনব্লক":"ব্লক"}</button>
+            <button class="btn btn-r btn-sm" onclick="delUser('${esc(u.username)}')">🗑</button>
+          `:""}
+        </div>
+      </div>`).join("");
+  }catch(e){toast("লোড হয়নি।","error");}
+}
+
+async function createUser(){
+  const username=document.getElementById("newUser").value.trim();
+  const password=document.getElementById("newPass").value;
+  const role=document.getElementById("newRole").value;
+  if(!username||!password){toast("সব তথ্য দিন।","error");return;}
+  if(/\s/.test(username)){toast("Username-এ স্পেস দেওয়া যাবে না।","error");return;}
+  const btn=document.getElementById("createBtn");
+  btn.innerHTML='<span class="spin"></span>';btn.disabled=true;
+  try{
+    const res=await api("register",{username,password,role});
+    if(res.success){
+      toast(res.message,"success");
+      document.getElementById("newUser").value="";
+      document.getElementById("newPass").value="";
+      await loadUsers();
+    }else toast(res.message,"error");
+  }catch(e){toast("তৈরি হয়নি।","error");}
+  btn.innerHTML="◉ ইউজার তৈরি করুন";btn.disabled=false;
+}
+
+function openEdit(username){
+  document.getElementById("editUser").value=username;
+  document.getElementById("editUserShow").value=username;
+  document.getElementById("editPass").value="";
+  document.getElementById("editModal").classList.add("open");
+}
+function closeModal(){document.getElementById("editModal").classList.remove("open");}
+async function savePass(){
+  const username=document.getElementById("editUser").value;
+  const newPassword=document.getElementById("editPass").value;
+  if(!newPassword){toast("পাসওয়ার্ড দিন।","error");return;}
+  try{
+    const res=await api("changePassword",{username,newPassword});
+    if(res.success){toast("পাসওয়ার্ড পরিবর্তন হয়েছে ✅","success");closeModal();}
+    else toast(res.message,"error");
+  }catch(e){toast("হয়নি।","error");}
+}
+
+async function toggleBlock(username){
+  if(!confirm(`"${username}" এর স্ট্যাটাস পরিবর্তন করবেন?`))return;
+  try{
+    const res=await api("blockUser",{username});
+    if(res.success){toast(res.message,"success");await loadUsers();}
+    else toast(res.message,"error");
+  }catch(e){toast("হয়নি।","error");}
+}
+
+async function delUser(username){
+  if(!confirm(`"${username}" কে মুছবেন?`))return;
+  try{
+    const res=await api("deleteUser",{username});
+    if(res.success){toast(res.message,"success");await loadUsers();}
+    else toast(res.message,"error");
+  }catch(e){toast("মুছা হয়নি।","error");}
+}
+</script>
+</body>
+</html>

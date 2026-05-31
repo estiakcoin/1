@@ -1,0 +1,1292 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>আয় / ব্যয় — Premium Ledger</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@700;800&display=swap" rel="stylesheet">
+<script src="shared.js"></script>
+<style>
+/* Two-column layout for income/expense lists */
+.fin-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start;}
+@media(max-width:520px){.fin-cols{grid-template-columns:1fr;}}
+
+/* Summary bar */
+.sum-bar{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;}
+.sum-box{background:var(--s2);border:1px solid var(--bd);border-radius:12px;padding:12px;text-align:center;}
+.sum-box .sv{font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:800;letter-spacing:-.5px;margin-top:4px;}
+.sum-box .sl{font-size:10px;color:var(--dim);letter-spacing:.5px;text-transform:uppercase;}
+
+/* Autocomplete dropdown */
+.ac-wrap{position:relative;}
+.ac-drop{
+  position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:200;
+  background:#1a2540;border:1px solid var(--bd2);border-radius:var(--r);
+  max-height:180px;overflow-y:auto;display:none;
+  box-shadow:0 12px 32px rgba(0,0,0,.5);
+}
+.ac-drop.open{display:block;}
+.ac-item{padding:11px 14px;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:8px;transition:background .15s;}
+.ac-item:hover,.ac-item.sel{background:rgba(99,102,241,.18);}
+.ac-avatar{width:26px;height:26px;border-radius:8px;background:rgba(99,102,241,.25);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--p3);flex-shrink:0;}
+
+/* Section col header */
+.col-head{display:flex;align-items:center;gap:6px;margin-bottom:10px;}
+.col-head .dot{width:8px;height:8px;border-radius:50%;}
+.col-head h3{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.5px;text-transform:uppercase;}
+.col-head .cnt{font-size:11px;color:var(--dim);margin-left:auto;}
+
+/* Period filter */
+.period-wrap{display:flex;gap:4px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch;}
+.period-wrap::-webkit-scrollbar{display:none;}
+</style>
+</head>
+<body>
+<div id="topbar"></div>
+
+<div class="pw">
+  <div class="ph fu">
+    <h1>আয় / ব্যয়</h1>
+    <p>আয় ও ব্যয়ের তথ্য পরিচালনা করুন</p>
+  </div>
+
+  <!-- Summary -->
+  <div class="sum-bar fu">
+    <div class="sum-box">
+      <div class="sl">আয়</div>
+      <div class="sv" style="color:var(--green)" id="sumIn">৳ 0</div>
+    </div>
+    <div class="sum-box">
+      <div class="sl">ব্যয়</div>
+      <div class="sv" style="color:var(--red)" id="sumOut">৳ 0</div>
+    </div>
+    <div class="sum-box">
+      <div class="sl">নিট</div>
+      <div class="sv" id="sumNet">৳ 0</div>
+    </div>
+  </div>
+
+  <!-- Period filter -->
+  <div class="ftabs fu" style="animation-delay:.05s">
+    <button class="ftab on" onclick="setPeriod('all',this)">সব</button>
+    <button class="ftab" onclick="setPeriod('today',this)">আজ</button>
+    <button class="ftab" onclick="setPeriod('week',this)">সপ্তাহ</button>
+    <button class="ftab" onclick="setPeriod('month',this)">মাস</button>
+    <button class="ftab" onclick="setPeriod('year',this)">বছর</button>
+  </div>
+
+  <!-- Add form (admin only) -->
+  <div class="card fu" id="addForm" style="animation-delay:.08s;display:none;">
+    <div class="card-h">নতুন লেনদেন যোগ করুন</div>
+
+    <!-- Reason with user autocomplete -->
+    <div class="field">
+      <label>বিবরণ / ইউজার নির্বাচন</label>
+      <div class="ac-wrap">
+        <input type="text" id="reason" placeholder="বিবরণ লিখুন বা ইউজার খুঁজুন..." autocomplete="off" oninput="acSearch(this.value)" onfocus="acSearch(this.value)" onblur="setTimeout(acClose,200)">
+        <div class="ac-drop" id="acDrop"></div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>পরিমাণ (টাকা)</label>
+      <input type="number" id="amount" placeholder="0.00" min="1" inputmode="decimal">
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <button class="btn btn-g" onclick="addTx('in')">↑ আয় যোগ</button>
+      <button class="btn btn-r" onclick="addTx('out')">↓ ব্যয় যোগ</button>
+    </div>
+  </div>
+
+  <!-- Two-column list -->
+  <div class="fin-cols mt fu" style="animation-delay:.12s">
+    <!-- Income -->
+    <div>
+      <div class="col-head">
+        <div class="dot" style="background:var(--green);box-shadow:0 0 6px var(--green)"></div>
+        <h3>আয়</h3>
+        <span class="cnt" id="inCnt">0 টি</span>
+      </div>
+      <div id="inList"><div class="empty" style="padding:24px 10px"><div class="ico">↑</div>কোনো আয় নেই</div></div>
+    </div>
+    <!-- Expense -->
+    <div>
+      <div class="col-head">
+        <div class="dot" style="background:var(--red);box-shadow:0 0 6px var(--red)"></div>
+        <h3>ব্যয়</h3>
+        <span class="cnt" id="outCnt">0 টি</span>
+      </div>
+      <div id="outList"><div class="empty" style="padding:24px 10px"><div class="ico">↓</div>কোনো ব্যয় নেই</div></div>
+    </div>
+  </div>
+</div>
+
+<div id="bottomnav"></div>
+
+<!-- Edit Modal -->
+<div class="overlay" id="editModal">
+  <div class="modal">
+    <div class="modal-drag"></div>
+    <div class="modal-h">✏️ লেনদেন সম্পাদনা</div>
+    <input type="hidden" id="editId">
+    <input type="hidden" id="editType">
+    <div class="field"><label>বিবরণ</label><input type="text" id="editReason"></div>
+    <div class="field"><label>পরিমাণ</label><input type="number" id="editAmt" inputmode="decimal"></div>
+    <div class="modal-btns">
+      <button class="btn btn-ghost" onclick="closeModal()">বাতিল</button>
+      <button class="btn btn-p" onclick="saveEdit()">সেভ করুন</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const session = requireAuth();
+let allTx = [], allUsers = [], period = "all";
+
+if(session){
+  renderNav("financial");
+  if(session.role==="admin"){
+    document.getElementById("addForm").style.display="";
+    loadUsers();
+  }
+  loadTx();
+}
+
+// ── LOAD USERS FOR AUTOCOMPLETE ──────────────────
+async function loadUsers(){
+  try{
+    const res = await api("getAllUsers");
+    if(res.success) allUsers = res.users;
+  }catch(e){}
+}
+
+// ── AUTOCOMPLETE ──────────────────────────────────
+function acSearch(q){
+  const drop=document.getElementById("acDrop");
+  if(!allUsers.length){drop.classList.remove("open");return;}
+  const filtered = q.length===0
+    ? allUsers
+    : allUsers.filter(u=>u.username.toLowerCase().includes(q.toLowerCase()));
+  if(!filtered.length){drop.classList.remove("open");return;}
+  drop.innerHTML=filtered.map((u,i)=>`
+    <div class="ac-item" onmousedown="acSelect('${esc(u.username)}')" data-i="${i}">
+      <div class="ac-avatar">${u.username[0].toUpperCase()}</div>
+      <span>${esc(u.username)}</span>
+      <span style="margin-left:auto;font-size:10px;color:var(--dim)">${u.role}</span>
+    </div>`).join("");
+  drop.classList.add("open");
+}
+function acSelect(name){
+  document.getElementById("reason").value=name;
+  acClose();
+}
+function acClose(){
+  document.getElementById("acDrop").classList.remove("open");
+}
+
+// ── PERIOD FILTER ─────────────────────────────────
+function setPeriod(p,btn){
+  period=p;
+  document.querySelectorAll(".ftab").forEach(b=>b.classList.remove("on"));
+  btn.classList.add("on");
+  renderLists();
+}
+
+function filterByPeriod(list){
+  const now=new Date();
+  if(period==="today"){
+    const s=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+    return list.filter(t=>new Date(t.date)>=s);
+  }
+  if(period==="week"){
+    const s=new Date(now-7*864e5);
+    return list.filter(t=>new Date(t.date)>=s);
+  }
+  if(period==="month"){
+    return list.filter(t=>{const d=new Date(t.date);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();});
+  }
+  if(period==="year"){
+    return list.filter(t=>new Date(t.date).getFullYear()===now.getFullYear());
+  }
+  return list;
+}
+
+// ── LOAD TRANSACTIONS ────────────────────────────
+async function loadTx(){
+  try{
+    const res=await api("getTransactions");
+    if(!res.success){toast(res.message,"error");return;}
+    allTx=res.transactions.filter(t=>t.type==="in"||t.type==="out");
+    renderLists();
+  }catch(e){toast("লোড হয়নি।","error");}
+}
+
+// ── RENDER ────────────────────────────────────────
+function renderLists(){
+  const filtered=filterByPeriod(allTx);
+  const inc=filtered.filter(t=>t.type==="in");
+  const out=filtered.filter(t=>t.type==="out");
+
+  let totIn=0,totOut=0;
+  inc.forEach(t=>totIn+=parseFloat(t.amount));
+  out.forEach(t=>totOut+=parseFloat(t.amount));
+  const net=totIn-totOut;
+
+  document.getElementById("sumIn").textContent="৳ "+fmt(totIn);
+  document.getElementById("sumOut").textContent="৳ "+fmt(totOut);
+  const netEl=document.getElementById("sumNet");
+  netEl.textContent=(net>=0?"":"- ")+"৳ "+fmt(Math.abs(net));
+  netEl.style.color=net>=0?"var(--green)":"var(--red)";
+
+  document.getElementById("inCnt").textContent=inc.length+" টি";
+  document.getElementById("outCnt").textContent=out.length+" টি";
+
+  renderCol("inList", inc, "in");
+  renderCol("outList", out, "out");
+}
+
+function renderCol(elId, items, type){
+  const c=document.getElementById(elId);
+  if(!items.length){
+    c.innerHTML=`<div class="empty" style="padding:24px 10px"><div class="ico">${type==="in"?"↑":"↓"}</div>${type==="in"?"কোনো আয় নেই":"কোনো ব্যয় নেই"}</div>`;
+    return;
+  }
+  const sign=type==="in"?"+":"-";
+  const adminBtns=(t)=>session.role==="admin"?`
+    <div class="log-acts">
+      <button class="btn btn-ghost btn-sm" onclick="openEdit('${t.id}','${type}','${esc(t.reason)}','${t.amount}')">✏</button>
+      <button class="btn btn-r btn-sm" onclick="delTx('${t.id}')">🗑</button>
+    </div>`:"";
+
+  c.innerHTML=items.map(t=>`
+    <div class="log-item">
+      <div class="log-dot ${type}"></div>
+      <div class="log-inf">
+        <strong>${esc(t.reason)}</strong>
+        <small>${t.date}</small>
+      </div>
+      <div class="log-rt">
+        <div class="log-amt ${type}">${sign}৳${fmt(t.amount)}</div>
+        ${adminBtns(t)}
+      </div>
+    </div>`).join("");
+}
+
+// ── ADD TRANSACTION ───────────────────────────────
+async function addTx(type){
+  const reason=document.getElementById("reason").value.trim();
+  const amount=parseFloat(document.getElementById("amount").value);
+  if(!reason||isNaN(amount)||amount<=0){toast("সঠিক তথ্য দিন।","error");return;}
+  try{
+    const res=await api("addTransaction",{type,reason,amount});
+    if(res.success){
+      toast(type==="in"?"আয় যোগ হয়েছে ✅":"ব্যয় যোগ হয়েছে ✅","success");
+      document.getElementById("reason").value="";
+      document.getElementById("amount").value="";
+      await loadTx();
+    }else toast(res.message,"error");
+  }catch(e){toast("সেভ হয়নি।","error");}
+}
+
+// ── EDIT / DELETE ─────────────────────────────────
+function openEdit(id,type,reason,amt){
+  document.getElementById("editId").value=id;
+  document.getElementById("editType").value=type;
+  document.getElementById("editReason").value=reason;
+  document.getElementById("editAmt").value=amt;
+  document.getElementById("editModal").classList.add("open");
+}
+function closeModal(){document.getElementById("editModal").classList.remove("open");}
+async function saveEdit(){
+  const id=document.getElementById("editId").value;
+  const type=document.getElementById("editType").value;
+  const reason=document.getElementById("editReason").value.trim();
+  const amount=parseFloat(document.getElementById("editAmt").value);
+  if(!reason||isNaN(amount)||amount<=0){toast("সঠিক তথ্য দিন.","error");return;}
+  try{
+    const res=await api("updateTransaction",{id,type,reason,amount});
+    if(res.success){toast("আপডেট হয়েছে ✅","success");closeModal();await loadTx();}
+    else toast(res.message,"error");
+  }catch(e){toast("হয়নি।","error");}
+}
+async function delTx(id){
+  if(!confirm("মুছবেন?"))return;
+  try{
+    const res=await api("deleteTransaction",{id});
+    if(res.success){toast("মুছা হয়েছে।","success");await loadTx();}
+    else toast(res.message,"error");
+  }catch(e){toast("মুছা হয়নি।","error");}
+}
+</script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>আয় / ব্যয় — Premium Ledger</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@700;800&display=swap" rel="stylesheet">
+<script src="shared.js"></script>
+<style>
+/* Two-column layout for income/expense lists */
+.fin-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start;}
+@media(max-width:520px){.fin-cols{grid-template-columns:1fr;}}
+
+/* Summary bar */
+.sum-bar{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;}
+.sum-box{background:var(--s2);border:1px solid var(--bd);border-radius:12px;padding:12px;text-align:center;}
+.sum-box .sv{font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:800;letter-spacing:-.5px;margin-top:4px;}
+.sum-box .sl{font-size:10px;color:var(--dim);letter-spacing:.5px;text-transform:uppercase;}
+
+/* Autocomplete dropdown */
+.ac-wrap{position:relative;}
+.ac-drop{
+  position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:200;
+  background:#1a2540;border:1px solid var(--bd2);border-radius:var(--r);
+  max-height:180px;overflow-y:auto;display:none;
+  box-shadow:0 12px 32px rgba(0,0,0,.5);
+}
+.ac-drop.open{display:block;}
+.ac-item{padding:11px 14px;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:8px;transition:background .15s;}
+.ac-item:hover,.ac-item.sel{background:rgba(99,102,241,.18);}
+.ac-avatar{width:26px;height:26px;border-radius:8px;background:rgba(99,102,241,.25);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--p3);flex-shrink:0;}
+
+/* Section col header */
+.col-head{display:flex;align-items:center;gap:6px;margin-bottom:10px;}
+.col-head .dot{width:8px;height:8px;border-radius:50%;}
+.col-head h3{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.5px;text-transform:uppercase;}
+.col-head .cnt{font-size:11px;color:var(--dim);margin-left:auto;}
+
+/* Period filter */
+.period-wrap{display:flex;gap:4px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch;}
+.period-wrap::-webkit-scrollbar{display:none;}
+</style>
+</head>
+<body>
+<div id="topbar"></div>
+
+<div class="pw">
+  <div class="ph fu">
+    <h1>আয় / ব্যয়</h1>
+    <p>আয় ও ব্যয়ের তথ্য পরিচালনা করুন</p>
+  </div>
+
+  <!-- Summary -->
+  <div class="sum-bar fu">
+    <div class="sum-box">
+      <div class="sl">আয়</div>
+      <div class="sv" style="color:var(--green)" id="sumIn">৳ 0</div>
+    </div>
+    <div class="sum-box">
+      <div class="sl">ব্যয়</div>
+      <div class="sv" style="color:var(--red)" id="sumOut">৳ 0</div>
+    </div>
+    <div class="sum-box">
+      <div class="sl">নিট</div>
+      <div class="sv" id="sumNet">৳ 0</div>
+    </div>
+  </div>
+
+  <!-- Period filter -->
+  <div class="ftabs fu" style="animation-delay:.05s">
+    <button class="ftab on" onclick="setPeriod('all',this)">সব</button>
+    <button class="ftab" onclick="setPeriod('today',this)">আজ</button>
+    <button class="ftab" onclick="setPeriod('week',this)">সপ্তাহ</button>
+    <button class="ftab" onclick="setPeriod('month',this)">মাস</button>
+    <button class="ftab" onclick="setPeriod('year',this)">বছর</button>
+  </div>
+
+  <!-- Add form (admin only) -->
+  <div class="card fu" id="addForm" style="animation-delay:.08s;display:none;">
+    <div class="card-h">নতুন লেনদেন যোগ করুন</div>
+
+    <!-- Reason with user autocomplete -->
+    <div class="field">
+      <label>বিবরণ / ইউজার নির্বাচন</label>
+      <div class="ac-wrap">
+        <input type="text" id="reason" placeholder="বিবরণ লিখুন বা ইউজার খুঁজুন..." autocomplete="off" oninput="acSearch(this.value)" onfocus="acSearch(this.value)" onblur="setTimeout(acClose,200)">
+        <div class="ac-drop" id="acDrop"></div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>পরিমাণ (টাকা)</label>
+      <input type="number" id="amount" placeholder="0.00" min="1" inputmode="decimal">
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <button class="btn btn-g" onclick="addTx('in')">↑ আয় যোগ</button>
+      <button class="btn btn-r" onclick="addTx('out')">↓ ব্যয় যোগ</button>
+    </div>
+  </div>
+
+  <!-- Two-column list -->
+  <div class="fin-cols mt fu" style="animation-delay:.12s">
+    <!-- Income -->
+    <div>
+      <div class="col-head">
+        <div class="dot" style="background:var(--green);box-shadow:0 0 6px var(--green)"></div>
+        <h3>আয়</h3>
+        <span class="cnt" id="inCnt">0 টি</span>
+      </div>
+      <div id="inList"><div class="empty" style="padding:24px 10px"><div class="ico">↑</div>কোনো আয় নেই</div></div>
+    </div>
+    <!-- Expense -->
+    <div>
+      <div class="col-head">
+        <div class="dot" style="background:var(--red);box-shadow:0 0 6px var(--red)"></div>
+        <h3>ব্যয়</h3>
+        <span class="cnt" id="outCnt">0 টি</span>
+      </div>
+      <div id="outList"><div class="empty" style="padding:24px 10px"><div class="ico">↓</div>কোনো ব্যয় নেই</div></div>
+    </div>
+  </div>
+</div>
+
+<div id="bottomnav"></div>
+
+<!-- Edit Modal -->
+<div class="overlay" id="editModal">
+  <div class="modal">
+    <div class="modal-drag"></div>
+    <div class="modal-h">✏️ লেনদেন সম্পাদনা</div>
+    <input type="hidden" id="editId">
+    <input type="hidden" id="editType">
+    <div class="field"><label>বিবরণ</label><input type="text" id="editReason"></div>
+    <div class="field"><label>পরিমাণ</label><input type="number" id="editAmt" inputmode="decimal"></div>
+    <div class="modal-btns">
+      <button class="btn btn-ghost" onclick="closeModal()">বাতিল</button>
+      <button class="btn btn-p" onclick="saveEdit()">সেভ করুন</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const session = requireAuth();
+let allTx = [], allUsers = [], period = "all";
+
+if(session){
+  renderNav("financial");
+  if(session.role==="admin"){
+    document.getElementById("addForm").style.display="";
+    loadUsers();
+  }
+  loadTx();
+}
+
+// ── LOAD USERS FOR AUTOCOMPLETE ──────────────────
+async function loadUsers(){
+  try{
+    const res = await api("getAllUsers");
+    if(res.success) allUsers = res.users;
+  }catch(e){}
+}
+
+// ── AUTOCOMPLETE ──────────────────────────────────
+function acSearch(q){
+  const drop=document.getElementById("acDrop");
+  if(!allUsers.length){drop.classList.remove("open");return;}
+  const filtered = q.length===0
+    ? allUsers
+    : allUsers.filter(u=>u.username.toLowerCase().includes(q.toLowerCase()));
+  if(!filtered.length){drop.classList.remove("open");return;}
+  drop.innerHTML=filtered.map((u,i)=>`
+    <div class="ac-item" onmousedown="acSelect('${esc(u.username)}')" data-i="${i}">
+      <div class="ac-avatar">${u.username[0].toUpperCase()}</div>
+      <span>${esc(u.username)}</span>
+      <span style="margin-left:auto;font-size:10px;color:var(--dim)">${u.role}</span>
+    </div>`).join("");
+  drop.classList.add("open");
+}
+function acSelect(name){
+  document.getElementById("reason").value=name;
+  acClose();
+}
+function acClose(){
+  document.getElementById("acDrop").classList.remove("open");
+}
+
+// ── PERIOD FILTER ─────────────────────────────────
+function setPeriod(p,btn){
+  period=p;
+  document.querySelectorAll(".ftab").forEach(b=>b.classList.remove("on"));
+  btn.classList.add("on");
+  renderLists();
+}
+
+function filterByPeriod(list){
+  const now=new Date();
+  if(period==="today"){
+    const s=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+    return list.filter(t=>new Date(t.date)>=s);
+  }
+  if(period==="week"){
+    const s=new Date(now-7*864e5);
+    return list.filter(t=>new Date(t.date)>=s);
+  }
+  if(period==="month"){
+    return list.filter(t=>{const d=new Date(t.date);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();});
+  }
+  if(period==="year"){
+    return list.filter(t=>new Date(t.date).getFullYear()===now.getFullYear());
+  }
+  return list;
+}
+
+// ── LOAD TRANSACTIONS ────────────────────────────
+async function loadTx(){
+  try{
+    const res=await api("getTransactions");
+    if(!res.success){toast(res.message,"error");return;}
+    allTx=res.transactions.filter(t=>t.type==="in"||t.type==="out");
+    renderLists();
+  }catch(e){toast("লোড হয়নি।","error");}
+}
+
+// ── RENDER ────────────────────────────────────────
+function renderLists(){
+  const filtered=filterByPeriod(allTx);
+  const inc=filtered.filter(t=>t.type==="in");
+  const out=filtered.filter(t=>t.type==="out");
+
+  let totIn=0,totOut=0;
+  inc.forEach(t=>totIn+=parseFloat(t.amount));
+  out.forEach(t=>totOut+=parseFloat(t.amount));
+  const net=totIn-totOut;
+
+  document.getElementById("sumIn").textContent="৳ "+fmt(totIn);
+  document.getElementById("sumOut").textContent="৳ "+fmt(totOut);
+  const netEl=document.getElementById("sumNet");
+  netEl.textContent=(net>=0?"":"- ")+"৳ "+fmt(Math.abs(net));
+  netEl.style.color=net>=0?"var(--green)":"var(--red)";
+
+  document.getElementById("inCnt").textContent=inc.length+" টি";
+  document.getElementById("outCnt").textContent=out.length+" টি";
+
+  renderCol("inList", inc, "in");
+  renderCol("outList", out, "out");
+}
+
+function renderCol(elId, items, type){
+  const c=document.getElementById(elId);
+  if(!items.length){
+    c.innerHTML=`<div class="empty" style="padding:24px 10px"><div class="ico">${type==="in"?"↑":"↓"}</div>${type==="in"?"কোনো আয় নেই":"কোনো ব্যয় নেই"}</div>`;
+    return;
+  }
+  const sign=type==="in"?"+":"-";
+  const adminBtns=(t)=>session.role==="admin"?`
+    <div class="log-acts">
+      <button class="btn btn-ghost btn-sm" onclick="openEdit('${t.id}','${type}','${esc(t.reason)}','${t.amount}')">✏</button>
+      <button class="btn btn-r btn-sm" onclick="delTx('${t.id}')">🗑</button>
+    </div>`:"";
+
+  c.innerHTML=items.map(t=>`
+    <div class="log-item">
+      <div class="log-dot ${type}"></div>
+      <div class="log-inf">
+        <strong>${esc(t.reason)}</strong>
+        <small>${t.date}</small>
+      </div>
+      <div class="log-rt">
+        <div class="log-amt ${type}">${sign}৳${fmt(t.amount)}</div>
+        ${adminBtns(t)}
+      </div>
+    </div>`).join("");
+}
+
+// ── ADD TRANSACTION ───────────────────────────────
+async function addTx(type){
+  const reason=document.getElementById("reason").value.trim();
+  const amount=parseFloat(document.getElementById("amount").value);
+  if(!reason||isNaN(amount)||amount<=0){toast("সঠিক তথ্য দিন।","error");return;}
+  try{
+    const res=await api("addTransaction",{type,reason,amount});
+    if(res.success){
+      toast(type==="in"?"আয় যোগ হয়েছে ✅":"ব্যয় যোগ হয়েছে ✅","success");
+      document.getElementById("reason").value="";
+      document.getElementById("amount").value="";
+      await loadTx();
+    }else toast(res.message,"error");
+  }catch(e){toast("সেভ হয়নি।","error");}
+}
+
+// ── EDIT / DELETE ─────────────────────────────────
+function openEdit(id,type,reason,amt){
+  document.getElementById("editId").value=id;
+  document.getElementById("editType").value=type;
+  document.getElementById("editReason").value=reason;
+  document.getElementById("editAmt").value=amt;
+  document.getElementById("editModal").classList.add("open");
+}
+function closeModal(){document.getElementById("editModal").classList.remove("open");}
+async function saveEdit(){
+  const id=document.getElementById("editId").value;
+  const type=document.getElementById("editType").value;
+  const reason=document.getElementById("editReason").value.trim();
+  const amount=parseFloat(document.getElementById("editAmt").value);
+  if(!reason||isNaN(amount)||amount<=0){toast("সঠিক তথ্য দিন.","error");return;}
+  try{
+    const res=await api("updateTransaction",{id,type,reason,amount});
+    if(res.success){toast("আপডেট হয়েছে ✅","success");closeModal();await loadTx();}
+    else toast(res.message,"error");
+  }catch(e){toast("হয়নি।","error");}
+}
+async function delTx(id){
+  if(!confirm("মুছবেন?"))return;
+  try{
+    const res=await api("deleteTransaction",{id});
+    if(res.success){toast("মুছা হয়েছে।","success");await loadTx();}
+    else toast(res.message,"error");
+  }catch(e){toast("মুছা হয়নি।","error");}
+}
+</script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>আয় / ব্যয় — Premium Ledger</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@700;800&display=swap" rel="stylesheet">
+<script src="shared.js"></script>
+<style>
+/* Two-column layout for income/expense lists */
+.fin-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start;}
+@media(max-width:520px){.fin-cols{grid-template-columns:1fr;}}
+
+/* Summary bar */
+.sum-bar{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;}
+.sum-box{background:var(--s2);border:1px solid var(--bd);border-radius:12px;padding:12px;text-align:center;}
+.sum-box .sv{font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:800;letter-spacing:-.5px;margin-top:4px;}
+.sum-box .sl{font-size:10px;color:var(--dim);letter-spacing:.5px;text-transform:uppercase;}
+
+/* Autocomplete dropdown */
+.ac-wrap{position:relative;}
+.ac-drop{
+  position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:200;
+  background:#1a2540;border:1px solid var(--bd2);border-radius:var(--r);
+  max-height:180px;overflow-y:auto;display:none;
+  box-shadow:0 12px 32px rgba(0,0,0,.5);
+}
+.ac-drop.open{display:block;}
+.ac-item{padding:11px 14px;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:8px;transition:background .15s;}
+.ac-item:hover,.ac-item.sel{background:rgba(99,102,241,.18);}
+.ac-avatar{width:26px;height:26px;border-radius:8px;background:rgba(99,102,241,.25);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--p3);flex-shrink:0;}
+
+/* Section col header */
+.col-head{display:flex;align-items:center;gap:6px;margin-bottom:10px;}
+.col-head .dot{width:8px;height:8px;border-radius:50%;}
+.col-head h3{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.5px;text-transform:uppercase;}
+.col-head .cnt{font-size:11px;color:var(--dim);margin-left:auto;}
+
+/* Period filter */
+.period-wrap{display:flex;gap:4px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch;}
+.period-wrap::-webkit-scrollbar{display:none;}
+</style>
+</head>
+<body>
+<div id="topbar"></div>
+
+<div class="pw">
+  <div class="ph fu">
+    <h1>আয় / ব্যয়</h1>
+    <p>আয় ও ব্যয়ের তথ্য পরিচালনা করুন</p>
+  </div>
+
+  <!-- Summary -->
+  <div class="sum-bar fu">
+    <div class="sum-box">
+      <div class="sl">আয়</div>
+      <div class="sv" style="color:var(--green)" id="sumIn">৳ 0</div>
+    </div>
+    <div class="sum-box">
+      <div class="sl">ব্যয়</div>
+      <div class="sv" style="color:var(--red)" id="sumOut">৳ 0</div>
+    </div>
+    <div class="sum-box">
+      <div class="sl">নিট</div>
+      <div class="sv" id="sumNet">৳ 0</div>
+    </div>
+  </div>
+
+  <!-- Period filter -->
+  <div class="ftabs fu" style="animation-delay:.05s">
+    <button class="ftab on" onclick="setPeriod('all',this)">সব</button>
+    <button class="ftab" onclick="setPeriod('today',this)">আজ</button>
+    <button class="ftab" onclick="setPeriod('week',this)">সপ্তাহ</button>
+    <button class="ftab" onclick="setPeriod('month',this)">মাস</button>
+    <button class="ftab" onclick="setPeriod('year',this)">বছর</button>
+  </div>
+
+  <!-- Add form (admin only) -->
+  <div class="card fu" id="addForm" style="animation-delay:.08s;display:none;">
+    <div class="card-h">নতুন লেনদেন যোগ করুন</div>
+
+    <!-- Reason with user autocomplete -->
+    <div class="field">
+      <label>বিবরণ / ইউজার নির্বাচন</label>
+      <div class="ac-wrap">
+        <input type="text" id="reason" placeholder="বিবরণ লিখুন বা ইউজার খুঁজুন..." autocomplete="off" oninput="acSearch(this.value)" onfocus="acSearch(this.value)" onblur="setTimeout(acClose,200)">
+        <div class="ac-drop" id="acDrop"></div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>পরিমাণ (টাকা)</label>
+      <input type="number" id="amount" placeholder="0.00" min="1" inputmode="decimal">
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <button class="btn btn-g" onclick="addTx('in')">↑ আয় যোগ</button>
+      <button class="btn btn-r" onclick="addTx('out')">↓ ব্যয় যোগ</button>
+    </div>
+  </div>
+
+  <!-- Two-column list -->
+  <div class="fin-cols mt fu" style="animation-delay:.12s">
+    <!-- Income -->
+    <div>
+      <div class="col-head">
+        <div class="dot" style="background:var(--green);box-shadow:0 0 6px var(--green)"></div>
+        <h3>আয়</h3>
+        <span class="cnt" id="inCnt">0 টি</span>
+      </div>
+      <div id="inList"><div class="empty" style="padding:24px 10px"><div class="ico">↑</div>কোনো আয় নেই</div></div>
+    </div>
+    <!-- Expense -->
+    <div>
+      <div class="col-head">
+        <div class="dot" style="background:var(--red);box-shadow:0 0 6px var(--red)"></div>
+        <h3>ব্যয়</h3>
+        <span class="cnt" id="outCnt">0 টি</span>
+      </div>
+      <div id="outList"><div class="empty" style="padding:24px 10px"><div class="ico">↓</div>কোনো ব্যয় নেই</div></div>
+    </div>
+  </div>
+</div>
+
+<div id="bottomnav"></div>
+
+<!-- Edit Modal -->
+<div class="overlay" id="editModal">
+  <div class="modal">
+    <div class="modal-drag"></div>
+    <div class="modal-h">✏️ লেনদেন সম্পাদনা</div>
+    <input type="hidden" id="editId">
+    <input type="hidden" id="editType">
+    <div class="field"><label>বিবরণ</label><input type="text" id="editReason"></div>
+    <div class="field"><label>পরিমাণ</label><input type="number" id="editAmt" inputmode="decimal"></div>
+    <div class="modal-btns">
+      <button class="btn btn-ghost" onclick="closeModal()">বাতিল</button>
+      <button class="btn btn-p" onclick="saveEdit()">সেভ করুন</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const session = requireAuth();
+let allTx = [], allUsers = [], period = "all";
+
+if(session){
+  renderNav("financial");
+  if(session.role==="admin"){
+    document.getElementById("addForm").style.display="";
+    loadUsers();
+  }
+  loadTx();
+}
+
+// ── LOAD USERS FOR AUTOCOMPLETE ──────────────────
+async function loadUsers(){
+  try{
+    const res = await api("getAllUsers");
+    if(res.success) allUsers = res.users;
+  }catch(e){}
+}
+
+// ── AUTOCOMPLETE ──────────────────────────────────
+function acSearch(q){
+  const drop=document.getElementById("acDrop");
+  if(!allUsers.length){drop.classList.remove("open");return;}
+  const filtered = q.length===0
+    ? allUsers
+    : allUsers.filter(u=>u.username.toLowerCase().includes(q.toLowerCase()));
+  if(!filtered.length){drop.classList.remove("open");return;}
+  drop.innerHTML=filtered.map((u,i)=>`
+    <div class="ac-item" onmousedown="acSelect('${esc(u.username)}')" data-i="${i}">
+      <div class="ac-avatar">${u.username[0].toUpperCase()}</div>
+      <span>${esc(u.username)}</span>
+      <span style="margin-left:auto;font-size:10px;color:var(--dim)">${u.role}</span>
+    </div>`).join("");
+  drop.classList.add("open");
+}
+function acSelect(name){
+  document.getElementById("reason").value=name;
+  acClose();
+}
+function acClose(){
+  document.getElementById("acDrop").classList.remove("open");
+}
+
+// ── PERIOD FILTER ─────────────────────────────────
+function setPeriod(p,btn){
+  period=p;
+  document.querySelectorAll(".ftab").forEach(b=>b.classList.remove("on"));
+  btn.classList.add("on");
+  renderLists();
+}
+
+function filterByPeriod(list){
+  const now=new Date();
+  if(period==="today"){
+    const s=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+    return list.filter(t=>new Date(t.date)>=s);
+  }
+  if(period==="week"){
+    const s=new Date(now-7*864e5);
+    return list.filter(t=>new Date(t.date)>=s);
+  }
+  if(period==="month"){
+    return list.filter(t=>{const d=new Date(t.date);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();});
+  }
+  if(period==="year"){
+    return list.filter(t=>new Date(t.date).getFullYear()===now.getFullYear());
+  }
+  return list;
+}
+
+// ── LOAD TRANSACTIONS ────────────────────────────
+async function loadTx(){
+  try{
+    const res=await api("getTransactions");
+    if(!res.success){toast(res.message,"error");return;}
+    allTx=res.transactions.filter(t=>t.type==="in"||t.type==="out");
+    renderLists();
+  }catch(e){toast("লোড হয়নি।","error");}
+}
+
+// ── RENDER ────────────────────────────────────────
+function renderLists(){
+  const filtered=filterByPeriod(allTx);
+  const inc=filtered.filter(t=>t.type==="in");
+  const out=filtered.filter(t=>t.type==="out");
+
+  let totIn=0,totOut=0;
+  inc.forEach(t=>totIn+=parseFloat(t.amount));
+  out.forEach(t=>totOut+=parseFloat(t.amount));
+  const net=totIn-totOut;
+
+  document.getElementById("sumIn").textContent="৳ "+fmt(totIn);
+  document.getElementById("sumOut").textContent="৳ "+fmt(totOut);
+  const netEl=document.getElementById("sumNet");
+  netEl.textContent=(net>=0?"":"- ")+"৳ "+fmt(Math.abs(net));
+  netEl.style.color=net>=0?"var(--green)":"var(--red)";
+
+  document.getElementById("inCnt").textContent=inc.length+" টি";
+  document.getElementById("outCnt").textContent=out.length+" টি";
+
+  renderCol("inList", inc, "in");
+  renderCol("outList", out, "out");
+}
+
+function renderCol(elId, items, type){
+  const c=document.getElementById(elId);
+  if(!items.length){
+    c.innerHTML=`<div class="empty" style="padding:24px 10px"><div class="ico">${type==="in"?"↑":"↓"}</div>${type==="in"?"কোনো আয় নেই":"কোনো ব্যয় নেই"}</div>`;
+    return;
+  }
+  const sign=type==="in"?"+":"-";
+  const adminBtns=(t)=>session.role==="admin"?`
+    <div class="log-acts">
+      <button class="btn btn-ghost btn-sm" onclick="openEdit('${t.id}','${type}','${esc(t.reason)}','${t.amount}')">✏</button>
+      <button class="btn btn-r btn-sm" onclick="delTx('${t.id}')">🗑</button>
+    </div>`:"";
+
+  c.innerHTML=items.map(t=>`
+    <div class="log-item">
+      <div class="log-dot ${type}"></div>
+      <div class="log-inf">
+        <strong>${esc(t.reason)}</strong>
+        <small>${t.date}</small>
+      </div>
+      <div class="log-rt">
+        <div class="log-amt ${type}">${sign}৳${fmt(t.amount)}</div>
+        ${adminBtns(t)}
+      </div>
+    </div>`).join("");
+}
+
+// ── ADD TRANSACTION ───────────────────────────────
+async function addTx(type){
+  const reason=document.getElementById("reason").value.trim();
+  const amount=parseFloat(document.getElementById("amount").value);
+  if(!reason||isNaN(amount)||amount<=0){toast("সঠিক তথ্য দিন।","error");return;}
+  try{
+    const res=await api("addTransaction",{type,reason,amount});
+    if(res.success){
+      toast(type==="in"?"আয় যোগ হয়েছে ✅":"ব্যয় যোগ হয়েছে ✅","success");
+      document.getElementById("reason").value="";
+      document.getElementById("amount").value="";
+      await loadTx();
+    }else toast(res.message,"error");
+  }catch(e){toast("সেভ হয়নি।","error");}
+}
+
+// ── EDIT / DELETE ─────────────────────────────────
+function openEdit(id,type,reason,amt){
+  document.getElementById("editId").value=id;
+  document.getElementById("editType").value=type;
+  document.getElementById("editReason").value=reason;
+  document.getElementById("editAmt").value=amt;
+  document.getElementById("editModal").classList.add("open");
+}
+function closeModal(){document.getElementById("editModal").classList.remove("open");}
+async function saveEdit(){
+  const id=document.getElementById("editId").value;
+  const type=document.getElementById("editType").value;
+  const reason=document.getElementById("editReason").value.trim();
+  const amount=parseFloat(document.getElementById("editAmt").value);
+  if(!reason||isNaN(amount)||amount<=0){toast("সঠিক তথ্য দিন.","error");return;}
+  try{
+    const res=await api("updateTransaction",{id,type,reason,amount});
+    if(res.success){toast("আপডেট হয়েছে ✅","success");closeModal();await loadTx();}
+    else toast(res.message,"error");
+  }catch(e){toast("হয়নি।","error");}
+}
+async function delTx(id){
+  if(!confirm("মুছবেন?"))return;
+  try{
+    const res=await api("deleteTransaction",{id});
+    if(res.success){toast("মুছা হয়েছে।","success");await loadTx();}
+    else toast(res.message,"error");
+  }catch(e){toast("মুছা হয়নি।","error");}
+}
+</script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>আয় / ব্যয় — Premium Ledger</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@700;800&display=swap" rel="stylesheet">
+<script src="shared.js"></script>
+<style>
+/* Two-column layout for income/expense lists */
+.fin-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start;}
+@media(max-width:520px){.fin-cols{grid-template-columns:1fr;}}
+
+/* Summary bar */
+.sum-bar{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;}
+.sum-box{background:var(--s2);border:1px solid var(--bd);border-radius:12px;padding:12px;text-align:center;}
+.sum-box .sv{font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:800;letter-spacing:-.5px;margin-top:4px;}
+.sum-box .sl{font-size:10px;color:var(--dim);letter-spacing:.5px;text-transform:uppercase;}
+
+/* Autocomplete dropdown */
+.ac-wrap{position:relative;}
+.ac-drop{
+  position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:200;
+  background:#1a2540;border:1px solid var(--bd2);border-radius:var(--r);
+  max-height:180px;overflow-y:auto;display:none;
+  box-shadow:0 12px 32px rgba(0,0,0,.5);
+}
+.ac-drop.open{display:block;}
+.ac-item{padding:11px 14px;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:8px;transition:background .15s;}
+.ac-item:hover,.ac-item.sel{background:rgba(99,102,241,.18);}
+.ac-avatar{width:26px;height:26px;border-radius:8px;background:rgba(99,102,241,.25);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--p3);flex-shrink:0;}
+
+/* Section col header */
+.col-head{display:flex;align-items:center;gap:6px;margin-bottom:10px;}
+.col-head .dot{width:8px;height:8px;border-radius:50%;}
+.col-head h3{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.5px;text-transform:uppercase;}
+.col-head .cnt{font-size:11px;color:var(--dim);margin-left:auto;}
+
+/* Period filter */
+.period-wrap{display:flex;gap:4px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch;}
+.period-wrap::-webkit-scrollbar{display:none;}
+</style>
+</head>
+<body>
+<div id="topbar"></div>
+
+<div class="pw">
+  <div class="ph fu">
+    <h1>আয় / ব্যয়</h1>
+    <p>আয় ও ব্যয়ের তথ্য পরিচালনা করুন</p>
+  </div>
+
+  <!-- Summary -->
+  <div class="sum-bar fu">
+    <div class="sum-box">
+      <div class="sl">আয়</div>
+      <div class="sv" style="color:var(--green)" id="sumIn">৳ 0</div>
+    </div>
+    <div class="sum-box">
+      <div class="sl">ব্যয়</div>
+      <div class="sv" style="color:var(--red)" id="sumOut">৳ 0</div>
+    </div>
+    <div class="sum-box">
+      <div class="sl">নিট</div>
+      <div class="sv" id="sumNet">৳ 0</div>
+    </div>
+  </div>
+
+  <!-- Period filter -->
+  <div class="ftabs fu" style="animation-delay:.05s">
+    <button class="ftab on" onclick="setPeriod('all',this)">সব</button>
+    <button class="ftab" onclick="setPeriod('today',this)">আজ</button>
+    <button class="ftab" onclick="setPeriod('week',this)">সপ্তাহ</button>
+    <button class="ftab" onclick="setPeriod('month',this)">মাস</button>
+    <button class="ftab" onclick="setPeriod('year',this)">বছর</button>
+  </div>
+
+  <!-- Add form (admin only) -->
+  <div class="card fu" id="addForm" style="animation-delay:.08s;display:none;">
+    <div class="card-h">নতুন লেনদেন যোগ করুন</div>
+
+    <!-- Reason with user autocomplete -->
+    <div class="field">
+      <label>বিবরণ / ইউজার নির্বাচন</label>
+      <div class="ac-wrap">
+        <input type="text" id="reason" placeholder="বিবরণ লিখুন বা ইউজার খুঁজুন..." autocomplete="off" oninput="acSearch(this.value)" onfocus="acSearch(this.value)" onblur="setTimeout(acClose,200)">
+        <div class="ac-drop" id="acDrop"></div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>পরিমাণ (টাকা)</label>
+      <input type="number" id="amount" placeholder="0.00" min="1" inputmode="decimal">
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <button class="btn btn-g" onclick="addTx('in')">↑ আয় যোগ</button>
+      <button class="btn btn-r" onclick="addTx('out')">↓ ব্যয় যোগ</button>
+    </div>
+  </div>
+
+  <!-- Two-column list -->
+  <div class="fin-cols mt fu" style="animation-delay:.12s">
+    <!-- Income -->
+    <div>
+      <div class="col-head">
+        <div class="dot" style="background:var(--green);box-shadow:0 0 6px var(--green)"></div>
+        <h3>আয়</h3>
+        <span class="cnt" id="inCnt">0 টি</span>
+      </div>
+      <div id="inList"><div class="empty" style="padding:24px 10px"><div class="ico">↑</div>কোনো আয় নেই</div></div>
+    </div>
+    <!-- Expense -->
+    <div>
+      <div class="col-head">
+        <div class="dot" style="background:var(--red);box-shadow:0 0 6px var(--red)"></div>
+        <h3>ব্যয়</h3>
+        <span class="cnt" id="outCnt">0 টি</span>
+      </div>
+      <div id="outList"><div class="empty" style="padding:24px 10px"><div class="ico">↓</div>কোনো ব্যয় নেই</div></div>
+    </div>
+  </div>
+</div>
+
+<div id="bottomnav"></div>
+
+<!-- Edit Modal -->
+<div class="overlay" id="editModal">
+  <div class="modal">
+    <div class="modal-drag"></div>
+    <div class="modal-h">✏️ লেনদেন সম্পাদনা</div>
+    <input type="hidden" id="editId">
+    <input type="hidden" id="editType">
+    <div class="field"><label>বিবরণ</label><input type="text" id="editReason"></div>
+    <div class="field"><label>পরিমাণ</label><input type="number" id="editAmt" inputmode="decimal"></div>
+    <div class="modal-btns">
+      <button class="btn btn-ghost" onclick="closeModal()">বাতিল</button>
+      <button class="btn btn-p" onclick="saveEdit()">সেভ করুন</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const session = requireAuth();
+let allTx = [], allUsers = [], period = "all";
+
+if(session){
+  renderNav("financial");
+  if(session.role==="admin"){
+    document.getElementById("addForm").style.display="";
+    loadUsers();
+  }
+  loadTx();
+}
+
+// ── LOAD USERS FOR AUTOCOMPLETE ──────────────────
+async function loadUsers(){
+  try{
+    const res = await api("getAllUsers");
+    if(res.success) allUsers = res.users;
+  }catch(e){}
+}
+
+// ── AUTOCOMPLETE ──────────────────────────────────
+function acSearch(q){
+  const drop=document.getElementById("acDrop");
+  if(!allUsers.length){drop.classList.remove("open");return;}
+  const filtered = q.length===0
+    ? allUsers
+    : allUsers.filter(u=>u.username.toLowerCase().includes(q.toLowerCase()));
+  if(!filtered.length){drop.classList.remove("open");return;}
+  drop.innerHTML=filtered.map((u,i)=>`
+    <div class="ac-item" onmousedown="acSelect('${esc(u.username)}')" data-i="${i}">
+      <div class="ac-avatar">${u.username[0].toUpperCase()}</div>
+      <span>${esc(u.username)}</span>
+      <span style="margin-left:auto;font-size:10px;color:var(--dim)">${u.role}</span>
+    </div>`).join("");
+  drop.classList.add("open");
+}
+function acSelect(name){
+  document.getElementById("reason").value=name;
+  acClose();
+}
+function acClose(){
+  document.getElementById("acDrop").classList.remove("open");
+}
+
+// ── PERIOD FILTER ─────────────────────────────────
+function setPeriod(p,btn){
+  period=p;
+  document.querySelectorAll(".ftab").forEach(b=>b.classList.remove("on"));
+  btn.classList.add("on");
+  renderLists();
+}
+
+function filterByPeriod(list){
+  const now=new Date();
+  if(period==="today"){
+    const s=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+    return list.filter(t=>new Date(t.date)>=s);
+  }
+  if(period==="week"){
+    const s=new Date(now-7*864e5);
+    return list.filter(t=>new Date(t.date)>=s);
+  }
+  if(period==="month"){
+    return list.filter(t=>{const d=new Date(t.date);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();});
+  }
+  if(period==="year"){
+    return list.filter(t=>new Date(t.date).getFullYear()===now.getFullYear());
+  }
+  return list;
+}
+
+// ── LOAD TRANSACTIONS ────────────────────────────
+async function loadTx(){
+  try{
+    const res=await api("getTransactions");
+    if(!res.success){toast(res.message,"error");return;}
+    allTx=res.transactions.filter(t=>t.type==="in"||t.type==="out");
+    renderLists();
+  }catch(e){toast("লোড হয়নি।","error");}
+}
+
+// ── RENDER ────────────────────────────────────────
+function renderLists(){
+  const filtered=filterByPeriod(allTx);
+  const inc=filtered.filter(t=>t.type==="in");
+  const out=filtered.filter(t=>t.type==="out");
+
+  let totIn=0,totOut=0;
+  inc.forEach(t=>totIn+=parseFloat(t.amount));
+  out.forEach(t=>totOut+=parseFloat(t.amount));
+  const net=totIn-totOut;
+
+  document.getElementById("sumIn").textContent="৳ "+fmt(totIn);
+  document.getElementById("sumOut").textContent="৳ "+fmt(totOut);
+  const netEl=document.getElementById("sumNet");
+  netEl.textContent=(net>=0?"":"- ")+"৳ "+fmt(Math.abs(net));
+  netEl.style.color=net>=0?"var(--green)":"var(--red)";
+
+  document.getElementById("inCnt").textContent=inc.length+" টি";
+  document.getElementById("outCnt").textContent=out.length+" টি";
+
+  renderCol("inList", inc, "in");
+  renderCol("outList", out, "out");
+}
+
+function renderCol(elId, items, type){
+  const c=document.getElementById(elId);
+  if(!items.length){
+    c.innerHTML=`<div class="empty" style="padding:24px 10px"><div class="ico">${type==="in"?"↑":"↓"}</div>${type==="in"?"কোনো আয় নেই":"কোনো ব্যয় নেই"}</div>`;
+    return;
+  }
+  const sign=type==="in"?"+":"-";
+  const adminBtns=(t)=>session.role==="admin"?`
+    <div class="log-acts">
+      <button class="btn btn-ghost btn-sm" onclick="openEdit('${t.id}','${type}','${esc(t.reason)}','${t.amount}')">✏</button>
+      <button class="btn btn-r btn-sm" onclick="delTx('${t.id}')">🗑</button>
+    </div>`:"";
+
+  c.innerHTML=items.map(t=>`
+    <div class="log-item">
+      <div class="log-dot ${type}"></div>
+      <div class="log-inf">
+        <strong>${esc(t.reason)}</strong>
+        <small>${t.date}</small>
+      </div>
+      <div class="log-rt">
+        <div class="log-amt ${type}">${sign}৳${fmt(t.amount)}</div>
+        ${adminBtns(t)}
+      </div>
+    </div>`).join("");
+}
+
+// ── ADD TRANSACTION ───────────────────────────────
+async function addTx(type){
+  const reason=document.getElementById("reason").value.trim();
+  const amount=parseFloat(document.getElementById("amount").value);
+  if(!reason||isNaN(amount)||amount<=0){toast("সঠিক তথ্য দিন।","error");return;}
+  try{
+    const res=await api("addTransaction",{type,reason,amount});
+    if(res.success){
+      toast(type==="in"?"আয় যোগ হয়েছে ✅":"ব্যয় যোগ হয়েছে ✅","success");
+      document.getElementById("reason").value="";
+      document.getElementById("amount").value="";
+      await loadTx();
+    }else toast(res.message,"error");
+  }catch(e){toast("সেভ হয়নি।","error");}
+}
+
+// ── EDIT / DELETE ─────────────────────────────────
+function openEdit(id,type,reason,amt){
+  document.getElementById("editId").value=id;
+  document.getElementById("editType").value=type;
+  document.getElementById("editReason").value=reason;
+  document.getElementById("editAmt").value=amt;
+  document.getElementById("editModal").classList.add("open");
+}
+function closeModal(){document.getElementById("editModal").classList.remove("open");}
+async function saveEdit(){
+  const id=document.getElementById("editId").value;
+  const type=document.getElementById("editType").value;
+  const reason=document.getElementById("editReason").value.trim();
+  const amount=parseFloat(document.getElementById("editAmt").value);
+  if(!reason||isNaN(amount)||amount<=0){toast("সঠিক তথ্য দিন.","error");return;}
+  try{
+    const res=await api("updateTransaction",{id,type,reason,amount});
+    if(res.success){toast("আপডেট হয়েছে ✅","success");closeModal();await loadTx();}
+    else toast(res.message,"error");
+  }catch(e){toast("হয়নি।","error");}
+}
+async function delTx(id){
+  if(!confirm("মুছবেন?"))return;
+  try{
+    const res=await api("deleteTransaction",{id});
+    if(res.success){toast("মুছা হয়েছে।","success");await loadTx();}
+    else toast(res.message,"error");
+  }catch(e){toast("মুছা হয়নি।","error");}
+}
+</script>
+</body>
+</html>

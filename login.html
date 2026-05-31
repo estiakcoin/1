@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>লগইন — Premium Ledger</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#070b14;--s1:#0d1526;--bd:rgba(255,255,255,.07);--p:#6366f1;--p2:#818cf8;--p3:#c7d2fe;--text:#f1f5f9;--muted:#94a3b8;--dim:#475569;--r:12px;--r2:18px;}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+body{font-family:'DM Sans',sans-serif;background:radial-gradient(ellipse 80% 60% at 20% 10%,rgba(99,102,241,.15) 0%,transparent 55%),radial-gradient(ellipse 60% 70% at 80% 90%,rgba(124,58,237,.1) 0%,transparent 55%),var(--bg);color:var(--text);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;}
+.wrap{width:100%;max-width:380px;}
+.card{background:var(--s1);border:1px solid var(--bd);border-radius:24px;padding:36px 28px;box-shadow:0 40px 80px rgba(0,0,0,.5);}
+.logo{text-align:center;margin-bottom:32px;}
+.logo-ico{width:64px;height:64px;background:linear-gradient(135deg,#4f46e5,#7c3aed);border-radius:20px;display:inline-flex;align-items:center;justify-content:center;font-size:28px;margin-bottom:14px;box-shadow:0 10px 30px rgba(99,102,241,.4);}
+.logo h1{font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:800;letter-spacing:-1px;}
+.logo p{color:var(--muted);font-size:13px;margin-top:4px;}
+.field{margin-bottom:14px;}
+.field label{display:block;font-size:10px;color:var(--muted);margin-bottom:7px;font-weight:700;letter-spacing:1px;text-transform:uppercase;}
+.field input{width:100%;background:rgba(255,255,255,.04);border:1px solid var(--bd);color:var(--text);padding:13px 16px;border-radius:var(--r);font-size:15px;font-family:inherit;outline:none;transition:all .2s;-webkit-appearance:none;}
+.field input:focus{border-color:var(--p);background:rgba(99,102,241,.05);box-shadow:0 0 0 3px rgba(99,102,241,.12);}
+.btn{width:100%;padding:14px;border:none;border-radius:var(--r);font-weight:700;font-size:15px;cursor:pointer;font-family:inherit;background:linear-gradient(135deg,var(--p),#7c3aed);color:#fff;box-shadow:0 8px 24px rgba(99,102,241,.3);transition:all .2s;margin-top:4px;min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px;}
+.btn:active{transform:scale(.98);}
+.hint{background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.2);border-radius:10px;padding:12px 14px;font-size:12px;color:var(--p3);text-align:center;margin-top:20px;line-height:1.8;}
+.spin{display:inline-block;width:16px;height:16px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;}
+@keyframes sp{to{transform:rotate(360deg);}}
+#_toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%) translateY(120px);padding:11px 22px;border-radius:50px;font-size:13px;z-index:9999;font-weight:600;font-family:'DM Sans',sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.5);white-space:nowrap;transition:transform .4s cubic-bezier(.34,1.56,.64,1);border:1px solid;max-width:90vw;text-align:center;}
+</style>
+</head>
+<body>
+<div id="_toast"></div>
+<div class="wrap">
+  <div class="card">
+    <div class="logo">
+      <div class="logo-ico">💎</div>
+      <h1>Premium Ledger</h1>
+      <p>আর্থিক ব্যবস্থাপনা সিস্টেম</p>
+    </div>
+    <div class="field">
+      <label>Username</label>
+      <input type="text" id="u" placeholder="username লিখুন" autocomplete="username">
+    </div>
+    <div class="field">
+      <label>Password</label>
+      <input type="password" id="p" placeholder="••••••••" autocomplete="current-password">
+    </div>
+    <button class="btn" id="loginBtn" onclick="doLogin()">লগইন করুন →</button>
+    <div class="hint">🔑 Default Admin<br><strong>admin</strong> / <strong>admin123</strong></div>
+  </div>
+</div>
+<script>
+const GAS_URL="https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec";
+if(sessionStorage.getItem("_pls"))window.location.href="index.html";
+document.getElementById("p").addEventListener("keydown",e=>{if(e.key==="Enter")doLogin();});
+function toast(msg,type){
+  const t=document.getElementById("_toast");
+  const m={success:{bg:"#0a2a1c",color:"#4ade80",border:"rgba(74,222,128,.3)"},error:{bg:"#2a0a0a",color:"#f87171",border:"rgba(248,113,113,.3)"}};
+  const st=m[type]||m.error;
+  t.textContent=msg;t.style.background=st.bg;t.style.color=st.color;t.style.borderColor=st.border;
+  t.style.transform="translateX(-50%) translateY(0)";
+  clearTimeout(t._t);t._t=setTimeout(()=>{t.style.transform="translateX(-50%) translateY(120px)";},3000);
+}
+async function doLogin(){
+  const u=document.getElementById("u").value.trim();
+  const p=document.getElementById("p").value;
+  if(!u||!p){toast("Username ও Password দিন।","error");return;}
+  const btn=document.getElementById("loginBtn");
+  btn.innerHTML='<span class="spin"></span> লগইন হচ্ছে...';btn.disabled=true;
+  try{
+    const res=await fetch(GAS_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"login",username:u,password:p}),mode:"cors"});
+    const d=await res.json();
+    if(d.success){
+      sessionStorage.setItem("_pls",JSON.stringify({token:d.token,username:d.username,role:d.role}));
+      toast("স্বাগতম! 🎉","success");
+      setTimeout(()=>window.location.href="index.html",600);
+    }else{toast(d.message||"ভুল তথ্য।","error");btn.innerHTML="লগইন করুন →";btn.disabled=false;}
+  }catch(e){toast("সংযোগে সমস্যা — GAS URL চেক করুন।","error");btn.innerHTML="লগইন করুন →";btn.disabled=false;}
+}
+</script>
+</body>
+</html>s

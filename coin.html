@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>কয়েন — Premium Ledger</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@700;800&display=swap" rel="stylesheet">
+<script src="shared.js"></script>
+<style>
+/* Coin hero */
+.coin-hero{background:linear-gradient(135deg,#451a03,#78350f,#92400e);border-radius:20px;padding:22px;box-shadow:0 16px 36px rgba(251,191,36,.18);position:relative;overflow:hidden;}
+.coin-hero::before{content:'';position:absolute;width:120px;height:120px;background:rgba(255,255,255,.06);border-radius:50%;top:-40px;right:-30px;}
+.coin-hero .ch-label{font-size:10px;opacity:.7;letter-spacing:1.5px;text-transform:uppercase;font-weight:700;}
+.coin-hero .ch-val{font-family:'Space Grotesk',sans-serif;font-size:34px;font-weight:800;letter-spacing:-2px;margin-top:6px;color:#fde68a;position:relative;z-index:1;}
+.coin-hero .ch-row{display:flex;gap:20px;margin-top:12px;position:relative;z-index:1;}
+.ch-item small{font-size:10px;opacity:.7;}
+.ch-item .v{font-size:15px;font-weight:700;color:#fde68a;margin-top:2px;}
+
+/* Autocomplete */
+.ac-wrap{position:relative;}
+.ac-drop{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:200;background:#1a2540;border:1px solid var(--bd2);border-radius:var(--r);max-height:170px;overflow-y:auto;display:none;box-shadow:0 12px 32px rgba(0,0,0,.5);}
+.ac-drop.open{display:block;}
+.ac-item{padding:10px 14px;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:8px;transition:background .15s;}
+.ac-item:hover{background:rgba(251,191,36,.1);}
+.ac-avatar{width:26px;height:26px;border-radius:8px;background:rgba(251,191,36,.2);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--gold);flex-shrink:0;}
+
+/* Direction toggle */
+.dir-toggle{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px;}
+.dir-btn{padding:10px;border:1px solid var(--bd);border-radius:var(--r);background:transparent;color:var(--muted);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;transition:all .2s;text-align:center;}
+.dir-btn.on.give{background:rgba(34,211,165,.15);border-color:rgba(34,211,165,.4);color:var(--green);}
+.dir-btn.on.take{background:rgba(248,113,113,.15);border-color:rgba(248,113,113,.4);color:var(--red);}
+
+/* User summary cards */
+.user-card{background:var(--s1);border:1px solid var(--bd);border-radius:16px;padding:14px;margin-bottom:10px;}
+.uc-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+.uc-avatar{width:38px;height:38px;border-radius:12px;background:rgba(99,102,241,.2);display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:800;color:var(--p3);flex-shrink:0;}
+.uc-name{font-size:14px;font-weight:700;}
+.uc-role{font-size:10px;color:var(--dim);}
+.uc-stats{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;}
+.uc-stat{background:rgba(255,255,255,.04);border-radius:8px;padding:8px;text-align:center;}
+.uc-stat small{font-size:9px;color:var(--dim);letter-spacing:.3px;text-transform:uppercase;display:block;}
+.uc-stat .v{font-size:13px;font-weight:700;margin-top:4px;}
+
+/* Tabs */
+.coin-tabs{display:flex;gap:4px;background:var(--s1);border:1px solid var(--bd);border-radius:12px;padding:4px;margin-bottom:16px;}
+.ct{flex:1;padding:9px 4px;border:none;background:transparent;color:var(--muted);font-size:12px;font-weight:700;cursor:pointer;border-radius:8px;font-family:inherit;transition:all .2s;text-align:center;}
+.ct.on{background:rgba(251,191,36,.2);color:var(--gold);box-shadow:0 3px 10px rgba(251,191,36,.15);}
+
+/* Log item for coin ledger */
+.cl-dir{font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;display:inline-block;margin-top:3px;}
+.cl-dir.give_coin,.cl-dir.give_money{background:rgba(34,211,165,.15);color:var(--green);}
+.cl-dir.take_coin,.cl-dir.take_money{background:rgba(248,113,113,.15);color:var(--red);}
+</style>
+</head>
+<body>
+<div id="topbar"></div>
+
+<div class="pw">
+  <div class="ph fu">
+    <h1>◈ কয়েন</h1>
+    <p>কয়েন ও টাকা বণ্টন পরিচালনা</p>
+  </div>
+
+  <!-- Coin stock hero -->
+  <div class="coin-hero fu">
+    <div class="ch-label">কয়েন স্টক</div>
+    <div class="ch-val" id="coinStock">0</div>
+    <div class="ch-row">
+      <div class="ch-item"><small>মোট দেওয়া হয়েছে</small><div class="v" id="coinGiven">0</div></div>
+      <div class="ch-item"><small>মোট ফেরত</small><div class="v" id="coinTaken">0</div></div>
+      <div class="ch-item"><small>মোট টাকা</small><div class="v" id="moneyTotal">৳ 0</div></div>
+    </div>
+  </div>
+
+  <!-- Tab switcher -->
+  <div class="coin-tabs mt fu" style="animation-delay:.06s">
+    <button class="ct on" onclick="switchTab('distribute',this)">বণ্টন করুন</button>
+    <button class="ct" onclick="switchTab('stock',this)">স্টক আপডেট</button>
+    <button class="ct" onclick="switchTab('ledger',this)">হিস্ট্রি</button>
+    <button class="ct" onclick="switchTab('users',this)">ইউজার সারাংশ</button>
+  </div>
+
+  <!-- Tab: Distribute -->
+  <div id="tab-distribute" class="fu" style="animation-delay:.1s">
+    <div class="card" id="distributeForm" style="display:none">
+      <div class="card-h">কয়েন / টাকা বণ্টন করুন</div>
+
+      <!-- Type: coin or money -->
+      <div class="field">
+        <label>ধরন</label>
+        <select id="distType" onchange="updateDirLabels()">
+          <option value="coin">কয়েন</option>
+          <option value="money">টাকা</option>
+        </select>
+      </div>
+
+      <!-- Direction: give or take -->
+      <div class="field">
+        <label>দিকনির্দেশনা</label>
+        <div class="dir-toggle">
+          <button class="dir-btn give on" id="dirGive" onclick="setDir('give')">↑ দেওয়া হচ্ছে</button>
+          <button class="dir-btn take"   id="dirTake" onclick="setDir('take')">↓ নেওয়া হচ্ছে</button>
+        </div>
+      </div>
+
+      <!-- Target user with autocomplete -->
+      <div class="field">
+        <label>ইউজার নির্বাচন করুন</label>
+        <div class="ac-wrap">
+          <input type="text" id="targetUser" placeholder="ইউজার খুঁজুন..." autocomplete="off"
+            oninput="uAcSearch(this.value)" onfocus="uAcSearch(this.value)" onblur="setTimeout(uAcClose,200)">
+          <div class="ac-drop" id="uAcDrop"></div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>পরিমাণ</label>
+        <input type="number" id="distAmt" placeholder="0" min="1" inputmode="decimal">
+      </div>
+      <div class="field">
+        <label>নোট (ঐচ্ছিক)</label>
+        <input type="text" id="distNote" placeholder="কারণ বা নোট...">
+      </div>
+      <button class="btn btn-gold btn-w" onclick="distribute()">◈ বণ্টন করুন</button>
+    </div>
+
+    <!-- User's own view if not admin -->
+    <div class="card" id="myCoins" style="display:none">
+      <div class="card-h">আমার কয়েন ও টাকার সারাংশ</div>
+      <div class="stat-g">
+        <div class="stat-box gold"><div class="stat-lbl">পাওয়া কয়েন</div><div class="stat-val gold" id="myCoinIn">0</div></div>
+        <div class="stat-box r"><div class="stat-lbl">ফেরত কয়েন</div><div class="stat-val r" id="myCoinOut">0</div></div>
+        <div class="stat-box g"><div class="stat-lbl">পাওয়া টাকা</div><div class="stat-val g" id="myMoneyIn">৳ 0</div></div>
+        <div class="stat-box r"><div class="stat-lbl">দেওয়া টাকা</div><div class="stat-val r" id="myMoneyOut">৳ 0</div></div>
+      </div>
+      <div style="margin-top:14px;padding:14px;background:rgba(99,102,241,.08);border-radius:12px;text-align:center;">
+        <div style="font-size:11px;color:var(--dim);margin-bottom:6px;">নেট কয়েন ব্যালেন্স</div>
+        <div style="font-family:'Space Grotesk',sans-serif;font-size:24px;font-weight:800;color:var(--gold)" id="myNetCoin">0</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab: Stock -->
+  <div id="tab-stock" style="display:none">
+    <div class="card" id="stockForm" style="display:none">
+      <div class="card-h">কয়েন স্টক আপডেট</div>
+      <div class="field">
+        <label>পরিমাণ (+যোগ / -বিয়োগ)</label>
+        <input type="number" id="stockAmt" placeholder="যেমন: 100 বা -50" inputmode="decimal">
+      </div>
+      <div class="field">
+        <label>কারণ</label>
+        <input type="text" id="stockNote" placeholder="স্টক বাড়ানো / কমানোর কারণ">
+      </div>
+      <button class="btn btn-gold btn-w" onclick="updateStock()">স্টক আপডেট করুন</button>
+    </div>
+    <div class="card mt" id="stockHistory">
+      <div class="card-h">স্টক ইতিহাস</div>
+      <div id="stockList"><div class="empty"><div class="ico">⏳</div>লোড হচ্ছে...</div></div>
+    </div>
+  </div>
+
+  <!-- Tab: Ledger -->
+  <div id="tab-ledger" style="display:none">
+    <div class="card">
+      <div class="sec-h">
+        <h3 class="card-h">বণ্টন হিস্ট্রি</h3>
+        <button class="btn btn-ghost btn-sm" onclick="loadCoinLedger()">🔄</button>
+      </div>
+      <!-- Period filter -->
+      <div class="ftabs" style="margin-bottom:14px">
+        <button class="ftab on" onclick="setLedgerPeriod('all',this)">সব</button>
+        <button class="ftab" onclick="setLedgerPeriod('today',this)">আজ</button>
+        <button class="ftab" onclick="setLedgerPeriod('week',this)">সপ্তাহ</button>
+        <button class="ftab" onclick="setLedgerPeriod('month',this)">মাস</button>
+      </div>
+      <div id="coinLedgerList"><div class="empty"><div class="ico">⏳</div>লোড হচ্ছে...</div></div>
+    </div>
+  </div>
+
+  <!-- Tab: User summary -->
+  <div id="tab-users" style="display:none">
+    <div id="userSummaryList"><div class="empty"><div class="ico">⏳</div>লোড হচ্ছে...</div></div>
+  </div>
+</div>
+
+<div id="bottomnav"></div>
+
+<script>
+const session=requireAuth();
+let allUsers=[],coinLedger=[],ledgerPeriod="all";
+let currentDir="give";
+
+if(session){
+  renderNav("coin");
+  if(session.role==="admin"){
+    document.getElementById("distributeForm").style.display="";
+    document.getElementById("stockForm").style.display="";
+    loadUsers();
+  } else {
+    document.getElementById("myCoins").style.display="";
+  }
+  loadStats();
+  loadCoinLedger();
+}
+
+// ── TABS ─────────────────────────────────────────
+function switchTab(name,btn){
+  ["distribute","stock","ledger","users"].forEach(t=>{
+    document.getElementById("tab-"+t).style.display=t===name?"":"none";
+  });
+  document.querySelectorAll(".ct").forEach(b=>b.classList.remove("on"));
+  btn.classList.add("on");
+  if(name==="users") loadUserSummary();
+  if(name==="ledger") loadCoinLedger();
+  if(name==="stock") loadStockHistory();
+}
+
+// ── DIR TOGGLE ────────────────────────────────────
+function setDir(d){
+  currentDir=d;
+  document.getElementById("dirGive").className="dir-btn give"+(d==="give"?" on":"");
+  document.getElementById("dirTake").className="dir-btn take"+(d==="take"?" on":"");
+}
+function updateDirLabels(){}
+
+// ── LOAD USERS ────────────────────────────────────
+async function loadUsers(){
+  try{const r=await api("getAllUsers");if(r.success)allUsers=r.users;}catch(e){}
+}
+
+// ── USER AUTOCOMPLETE ─────────────────────────────
+function uAcSearch(q){
+  const drop=document.getElementById("uAcDrop");
+  if(!allUsers.length){drop.classList.remove("open");return;}
+  const list=q?allUsers.filter(u=>u.username.toLowerCase().includes(q.toLowerCase())):allUsers;
+  if(!list.length){drop.classList.remove("open");return;}
+  drop.innerHTML=list.map(u=>`
+    <div class="ac-item" onmousedown="uAcSelect('${esc(u.username)}')">
+      <div class="ac-avatar">${u.username[0].toUpperCase()}</div>
+      <span>${esc(u.username)}</span>
+      <span style="margin-left:auto;font-size:10px;color:var(--dim)">${u.role}</span>
+    </div>`).join("");
+  drop.classList.add("open");
+}
+function uAcSelect(n){document.getElementById("targetUser").value=n;uAcClose();}
+function uAcClose(){document.getElementById("uAcDrop").classList.remove("open");}
+
+// ── STATS ─────────────────────────────────────────
+async function loadStats(){
+  try{
+    const [bRes,lRes]=await Promise.all([api("getCoinBalance"),api("getCoinLedger")]);
+    if(bRes.success) document.getElementById("coinStock").textContent=fmt(bRes.balance||0);
+    if(lRes.success){
+      coinLedger=lRes.ledger;
+      let cGiven=0,cTaken=0,mGiven=0,mTaken=0;
+      lRes.ledger.forEach(r=>{
+        const a=parseFloat(r.amount);
+        if(r.direction==="give_coin")  cGiven+=a;
+        if(r.direction==="take_coin")  cTaken+=a;
+        if(r.direction==="give_money") mGiven+=a;
+        if(r.direction==="take_money") mTaken+=a;
+      });
+      document.getElementById("coinGiven").textContent=fmt(cGiven);
+      document.getElementById("coinTaken").textContent=fmt(cTaken);
+      document.getElementById("moneyTotal").textContent="৳ "+fmt(mGiven+mTaken);
+    }
+    // User's own summary
+    if(session.role!=="admin"){
+      const sRes=await api("getUserCoinSummary");
+      if(sRes.success&&sRes.summary){
+        const s=sRes.summary;
+        document.getElementById("myCoinIn").textContent=fmt(s.coinReceived||0);
+        document.getElementById("myCoinOut").textContent=fmt(s.coinReturned||0);
+        document.getElementById("myMoneyIn").textContent="৳ "+fmt(s.moneyReceived||0);
+        document.getElementById("myMoneyOut").textContent="৳ "+fmt(s.moneyReturned||0);
+        document.getElementById("myNetCoin").textContent=fmt(s.netCoin||0);
+      }
+    }
+  }catch(e){}
+}
+
+// ── DISTRIBUTE ────────────────────────────────────
+async function distribute(){
+  const type=document.getElementById("distType").value;
+  const targetUser=document.getElementById("targetUser").value.trim();
+  const amount=parseFloat(document.getElementById("distAmt").value);
+  const note=document.getElementById("distNote").value.trim();
+  if(!targetUser||isNaN(amount)||amount<=0){toast("সঠিক তথ্য দিন।","error");return;}
+  const direction=currentDir+"_"+type; // give_coin / take_coin / give_money / take_money
+  try{
+    const action=type==="coin"?"distributeCoin":"distributeMoneyTx";
+    const res=await api(action,{targetUser,amount,direction,note});
+    if(res.success){
+      toast("সম্পন্ন হয়েছে ✅","success");
+      document.getElementById("targetUser").value="";
+      document.getElementById("distAmt").value="";
+      document.getElementById("distNote").value="";
+      await loadStats();
+      await loadCoinLedger();
+    }else toast(res.message,"error");
+  }catch(e){toast("হয়নি।","error");}
+}
+
+// ── COIN LEDGER ───────────────────────────────────
+async function loadCoinLedger(){
+  try{
+    const res=await api("getCoinLedger");
+    if(!res.success){toast(res.message,"error");return;}
+    coinLedger=res.ledger;
+    renderCoinLedger();
+  }catch(e){}
+}
+
+function setLedgerPeriod(p,btn){
+  ledgerPeriod=p;
+  document.querySelectorAll("#tab-ledger .ftab").forEach(b=>b.classList.remove("on"));
+  btn.classList.add("on");
+  renderCoinLedger();
+}
+
+function renderCoinLedger(){
+  const now=new Date();
+  let items=coinLedger;
+  if(ledgerPeriod==="today"){const s=new Date(now.getFullYear(),now.getMonth(),now.getDate());items=coinLedger.filter(r=>new Date(r.date)>=s);}
+  else if(ledgerPeriod==="week"){items=coinLedger.filter(r=>new Date(r.date)>=new Date(now-7*864e5));}
+  else if(ledgerPeriod==="month"){items=coinLedger.filter(r=>{const d=new Date(r.date);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();});}
+
+  const c=document.getElementById("coinLedgerList");
+  if(!items.length){c.innerHTML='<div class="empty"><div class="ico">📭</div>কোনো রেকর্ড নেই।</div>';return;}
+
+  const dirLabel={give_coin:"কয়েন দেওয়া",take_coin:"কয়েন নেওয়া",give_money:"টাকা দেওয়া",take_money:"টাকা নেওয়া"};
+  const sign={give_coin:"+",take_coin:"-",give_money:"+",take_money:"-"};
+  const unit={give_coin:"",take_coin:"",give_money:"৳ ",take_money:"৳ "};
+
+  c.innerHTML=items.map(r=>`
+    <div class="log-item">
+      <div class="log-dot ${r.direction}"></div>
+      <div class="log-inf">
+        <strong>${esc(r.targetUser)}</strong>
+        <small>${r.date}${session.role==="admin"?" · "+esc(r.admin):""}</small>
+        <span class="cl-dir ${r.direction}">${dirLabel[r.direction]||r.direction}</span>
+        ${r.note?`<small style="display:block;margin-top:2px;color:var(--dim)">${esc(r.note)}</small>`:""}
+      </div>
+      <div class="log-rt">
+        <div class="log-amt ${r.direction}">${sign[r.direction]}${unit[r.direction]}${fmt(r.amount)}</div>
+      </div>
+    </div>`).join("");
+}
+
+// ── STOCK HISTORY ─────────────────────────────────
+async function loadStockHistory(){
+  try{
+    const res=await api("getCoinStockHistory");
+    const c=document.getElementById("stockList");
+    if(!res||!res.success){c.innerHTML='<div class="empty"><div class="ico">📭</div>কোনো রেকর্ড নেই।</div>';return;}
+    if(!res.history.length){c.innerHTML='<div class="empty"><div class="ico">📭</div>কোনো রেকর্ড নেই।</div>';return;}
+    c.innerHTML=res.history.map(r=>`
+      <div class="log-item">
+        <div class="log-dot ${parseFloat(r.change)>=0?"in":"out"}"></div>
+        <div class="log-inf">
+          <strong>${esc(r.reason)}</strong>
+          <small>${r.date}</small>
+        </div>
+        <div class="log-rt">
+          <div class="log-amt ${parseFloat(r.change)>=0?"in":"out"}">${parseFloat(r.change)>=0?"+":""}${fmt(r.change)}</div>
+          <small style="color:var(--dim)">ব্যাল: ${fmt(r.balanceAfter)}</small>
+        </div>
+      </div>`).join("");
+  }catch(e){}
+}
+
+async function updateStock(){
+  const amount=parseFloat(document.getElementById("stockAmt").value);
+  const reason=document.getElementById("stockNote").value.trim()||"স্টক আপডেট";
+  if(isNaN(amount)){toast("পরিমাণ দিন।","error");return;}
+  try{
+    const res=await api("addCoinStock",{amount,reason});
+    if(res.success){
+      toast("স্টক আপডেট হয়েছে ✅","success");
+      document.getElementById("stockAmt").value="";
+      document.getElementById("stockNote").value="";
+      await loadStats();
+      await loadStockHistory();
+    }else toast(res.message,"error");
+  }catch(e){toast("হয়নি।","error");}
+}
+
+// ── USER SUMMARY ──────────────────────────────────
+async function loadUserSummary(){
+  const c=document.getElementById("userSummaryList");
+  c.innerHTML='<div class="empty"><div class="ico">⏳</div>লোড হচ্ছে...</div>';
+  try{
+    const res=await api("getUserCoinSummary");
+    if(!res.success){toast(res.message,"error");return;}
+    const list=Array.isArray(res.summary)?res.summary:[res.summary];
+    if(!list.length||!list[0]){c.innerHTML='<div class="empty"><div class="ico">👥</div>কোনো ডেটা নেই।</div>';return;}
+    c.innerHTML=list.map(u=>{
+      const name=u.username||session.username;
+      return `<div class="user-card">
+        <div class="uc-head">
+          <div class="uc-avatar">${name[0].toUpperCase()}</div>
+          <div><div class="uc-name">${esc(name)}</div><div class="uc-role">নেট কয়েন: ${fmt(u.netCoin||0)} | নেট টাকা: ৳${fmt(u.netMoney||0)}</div></div>
+        </div>
+        <div class="uc-stats">
+          <div class="uc-stat"><small>পাওয়া কয়েন</small><div class="v" style="color:var(--gold)">${fmt(u.coinReceived||0)}</div></div>
+          <div class="uc-stat"><small>ফেরত কয়েন</small><div class="v" style="color:var(--red)">${fmt(u.coinReturned||0)}</div></div>
+          <div class="uc-stat"><small>পাওয়া টাকা</small><div class="v" style="color:var(--green)">৳${fmt(u.moneyReceived||0)}</div></div>
+          <div class="uc-stat"><small>দেওয়া টাকা</small><div class="v" style="color:var(--red)">৳${fmt(u.moneyReturned||0)}</div></div>
+        </div>
+      </div>`;
+    }).join("");
+  }catch(e){toast("লোড হয়নি।","error");}
+}
+</script>
+</body>
+</html>

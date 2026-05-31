@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>লেনদেন — Premium Ledger</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@700;800&display=swap" rel="stylesheet">
+<script src="shared.js"></script>
+<style>
+/* Summary row */
+.tx-sum{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px;}
+.tx-box{background:var(--s1);border:1px solid var(--bd);border-radius:12px;padding:10px 8px;text-align:center;}
+.tx-box .tl{font-size:9px;color:var(--dim);letter-spacing:.5px;text-transform:uppercase;font-weight:700;}
+.tx-box .tv{font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:800;margin-top:4px;letter-spacing:-.5px;}
+
+/* User section card */
+.usr-section{margin-bottom:16px;}
+.usr-hdr{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--s1);border:1px solid var(--bd);border-radius:14px 14px 0 0;cursor:pointer;}
+.usr-hdr.collapsed{border-radius:14px;}
+.usr-avatar{width:36px;height:36px;border-radius:10px;background:rgba(99,102,241,.2);display:flex;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:800;color:var(--p3);flex-shrink:0;}
+.usr-info{flex:1;min-width:0;}
+.usr-info strong{display:block;font-size:14px;font-weight:700;}
+.usr-info small{color:var(--muted);font-size:11px;}
+.usr-chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;}
+.chip{font-size:10px;font-weight:700;padding:2px 8px;border-radius:20px;}
+.chip.in{background:rgba(34,211,165,.15);color:var(--green);}
+.chip.out{background:rgba(248,113,113,.15);color:var(--red);}
+.chip.coin{background:rgba(251,191,36,.15);color:var(--gold);}
+.chip.give_coin,.chip.give_money{background:rgba(34,211,165,.12);color:var(--green);}
+.chip.take_coin,.chip.take_money{background:rgba(248,113,113,.12);color:var(--red);}
+.usr-expand{font-size:18px;color:var(--dim);transition:transform .2s;flex-shrink:0;}
+.usr-expand.open{transform:rotate(180deg);}
+.usr-body{background:rgba(255,255,255,.018);border:1px solid var(--bd);border-top:none;border-radius:0 0 14px 14px;overflow:hidden;}
+.usr-body .log-item:last-child{margin-bottom:0;border-radius:0;}
+.usr-body .log-item{border-radius:0;border-left:none;border-right:none;border-top:none;}
+.usr-body .log-item:first-child{border-top:none;}
+
+/* Filter bar with search */
+.filter-bar{display:flex;gap:8px;margin-bottom:12px;}
+.search-inp{flex:1;background:rgba(255,255,255,.04);border:1px solid var(--bd);color:var(--text);padding:10px 14px;border-radius:var(--r);font-size:13px;font-family:inherit;outline:none;transition:all .2s;}
+.search-inp:focus{border-color:var(--p);background:rgba(99,102,241,.05);}
+
+/* Type filter pills */
+.type-pills{display:flex;gap:4px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch;margin-bottom:12px;}
+.type-pills::-webkit-scrollbar{display:none;}
+.tp{padding:7px 12px;border:1px solid var(--bd);border-radius:50px;background:transparent;color:var(--muted);font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;transition:all .2s;white-space:nowrap;}
+.tp.on.all{background:rgba(99,102,241,.15);color:var(--p3);border-color:rgba(99,102,241,.3);}
+.tp.on.in{background:rgba(34,211,165,.12);color:var(--green);border-color:rgba(34,211,165,.3);}
+.tp.on.out{background:rgba(248,113,113,.12);color:var(--red);border-color:rgba(248,113,113,.3);}
+.tp.on.coin{background:rgba(251,191,36,.12);color:var(--gold);border-color:rgba(251,191,36,.3);}
+.tp.on.dist{background:rgba(99,102,241,.12);color:var(--p2);border-color:rgba(99,102,241,.3);}
+
+/* View toggle */
+.view-toggle{display:flex;gap:4px;background:var(--s1);border:1px solid var(--bd);border-radius:10px;padding:3px;}
+.vt{flex:1;padding:7px 10px;border:none;background:transparent;color:var(--muted);font-size:11px;font-weight:700;cursor:pointer;border-radius:7px;transition:all .2s;font-family:inherit;text-align:center;}
+.vt.on{background:var(--p);color:#fff;}
+</style>
+</head>
+<body>
+<div id="topbar"></div>
+
+<div class="pw">
+  <div class="ph fu">
+    <h1>≡ লেনদেন</h1>
+    <p>সকল লেনদেনের সম্পূর্ণ তালিকা</p>
+  </div>
+
+  <!-- Summary -->
+  <div class="tx-sum fu">
+    <div class="tx-box">
+      <div class="tl">আয়</div>
+      <div class="tv" style="color:var(--green)" id="txIn">৳0</div>
+    </div>
+    <div class="tx-box">
+      <div class="tl">ব্যয়</div>
+      <div class="tv" style="color:var(--red)" id="txOut">৳0</div>
+    </div>
+    <div class="tx-box">
+      <div class="tl">কয়েন</div>
+      <div class="tv" style="color:var(--gold)" id="txCoin">৳0</div>
+    </div>
+    <div class="tx-box">
+      <div class="tl">বণ্টন</div>
+      <div class="tv" style="color:var(--p2)" id="txDist">0 টি</div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="fu" style="animation-delay:.06s">
+    <!-- Period -->
+    <div class="ftabs">
+      <button class="ftab on" onclick="setPeriod('all',this)">সব</button>
+      <button class="ftab" onclick="setPeriod('today',this)">আজ</button>
+      <button class="ftab" onclick="setPeriod('week',this)">সপ্তাহ</button>
+      <button class="ftab" onclick="setPeriod('month',this)">মাস</button>
+      <button class="ftab" onclick="setPeriod('year',this)">বছর</button>
+    </div>
+
+    <!-- Type filter + view toggle -->
+    <div class="filter-bar">
+      <div class="type-pills" style="flex:1">
+        <button class="tp on all" onclick="setType('all',this)">সব</button>
+        <button class="tp in"  onclick="setType('in',this)">↑ আয়</button>
+        <button class="tp out" onclick="setType('out',this)">↓ ব্যয়</button>
+        <button class="tp coin" onclick="setType('coin',this)">◈ কয়েন</button>
+        <button class="tp dist" onclick="setType('dist',this)">◉ বণ্টন</button>
+      </div>
+      <div class="view-toggle">
+        <button class="vt on" onclick="setView('user',this)">ইউজার</button>
+        <button class="vt" onclick="setView('list',this)">তালিকা</button>
+      </div>
+    </div>
+
+    <!-- Search -->
+    <input class="search-inp" id="searchInp" placeholder="🔍 বিবরণ বা ইউজার নাম খুঁজুন..." oninput="render()">
+  </div>
+
+  <!-- Content -->
+  <div id="txContent" class="fu" style="animation-delay:.1s">
+    <div class="empty"><div class="ico">⏳</div>লোড হচ্ছে...</div>
+  </div>
+</div>
+
+<div id="bottomnav"></div>
+
+<script>
+const session=requireAuth();
+let allTx=[], allCoinLedger=[], period="all", typeFilter="all", viewMode="user";
+
+if(session){
+  renderNav("transactions");
+  loadAll();
+}
+
+async function loadAll(){
+  try{
+    const [txRes, clRes] = await Promise.all([
+      api("getTransactions"),
+      api("getCoinLedger")
+    ]);
+    if(txRes.success) allTx=txRes.transactions;
+    if(clRes.success) allCoinLedger=clRes.ledger;
+    render();
+  }catch(e){toast("লোড হয়নি।","error");}
+}
+
+function setPeriod(p,btn){
+  period=p;
+  document.querySelectorAll(".ftabs .ftab").forEach(b=>b.classList.remove("on"));
+  btn.classList.add("on");
+  render();
+}
+function setType(t,btn){
+  typeFilter=t;
+  document.querySelectorAll(".tp").forEach(b=>b.classList.remove("on"));
+  btn.classList.add("on",t);
+  render();
+}
+function setView(v,btn){
+  viewMode=v;
+  document.querySelectorAll(".vt").forEach(b=>b.classList.remove("on"));
+  btn.classList.add("on");
+  render();
+}
+
+function applyPeriod(list,dateKey){
+  const now=new Date();
+  if(period==="today"){const s=new Date(now.getFullYear(),now.getMonth(),now.getDate());return list.filter(t=>new Date(t[dateKey])>=s);}
+  if(period==="week")  return list.filter(t=>new Date(t[dateKey])>=new Date(now-7*864e5));
+  if(period==="month") return list.filter(t=>{const d=new Date(t[dateKey]);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();});
+  if(period==="year")  return list.filter(t=>new Date(t[dateKey]).getFullYear()===now.getFullYear());
+  return list;
+}
+
+function render(){
+  const q=document.getElementById("searchInp").value.toLowerCase();
+
+  let txItems = applyPeriod(allTx,"date");
+  let clItems = applyPeriod(allCoinLedger,"date");
+
+  // Type filter
+  if(typeFilter==="in")   txItems=txItems.filter(t=>t.type==="in"), clItems=[];
+  else if(typeFilter==="out")  txItems=txItems.filter(t=>t.type==="out"), clItems=[];
+  else if(typeFilter==="coin") txItems=txItems.filter(t=>t.type==="coin"), clItems=[];
+  else if(typeFilter==="dist") txItems=[], clItems=clItems;
+
+  // Search
+  if(q){
+    txItems=txItems.filter(t=>(t.reason||"").toLowerCase().includes(q)||(t.username||"").toLowerCase().includes(q));
+    clItems=clItems.filter(r=>(r.targetUser||"").toLowerCase().includes(q)||(r.note||"").toLowerCase().includes(q));
+  }
+
+  // Summary
+  let inc=0,exp=0,coinM=0;
+  txItems.forEach(t=>{const a=parseFloat(t.amount);if(t.type==="in")inc+=a;else if(t.type==="out")exp+=a;else if(t.type==="coin")coinM+=a;});
+  document.getElementById("txIn").textContent="৳"+fmt(inc);
+  document.getElementById("txOut").textContent="৳"+fmt(exp);
+  document.getElementById("txCoin").textContent="৳"+fmt(coinM);
+  document.getElementById("txDist").textContent=clItems.length+" টি";
+
+  // Combine for list view
+  const combined=[
+    ...txItems.map(t=>({...t,_src:"tx"})),
+    ...clItems.map(r=>({...r,_src:"cl",date:r.date}))
+  ].sort((a,b)=>new Date(b.date)-new Date(a.date));
+
+  const c=document.getElementById("txContent");
+  if(!combined.length){c.innerHTML='<div class="empty"><div class="ico">📭</div>কোনো লেনদেন পাওয়া যায়নি।</div>';return;}
+
+  if(viewMode==="list"){
+    renderList(c, combined);
+  } else {
+    renderByUser(c, txItems, clItems);
+  }
+}
+
+function renderList(c, items){
+  c.innerHTML=items.map(t=>renderItem(t)).join("");
+}
+
+function renderItem(t){
+  if(t._src==="tx"){
+    const sign={in:"+",out:"-",coin:"-"}[t.type]||"";
+    return `<div class="log-item">
+      <div class="log-dot ${t.type}"></div>
+      <div class="log-inf">
+        <strong>${esc(t.reason)}</strong>
+        <small>${t.date}${session.role==="admin"&&t.username?" · "+esc(t.username):""}</small>
+      </div>
+      <div class="log-rt">
+        <div class="log-amt ${t.type}">${sign}৳${fmt(t.amount)}</div>
+      </div>
+    </div>`;
+  } else {
+    // coin ledger item
+    const dirLabel={give_coin:"কয়েন দেওয়া",take_coin:"কয়েন নেওয়া",give_money:"টাকা দেওয়া",take_money:"টাকা নেওয়া"};
+    const unit=t.direction.includes("money")?"৳ ":"";
+    const sign=(t.direction.startsWith("give"))?"+":"-";
+    return `<div class="log-item">
+      <div class="log-dot ${t.direction}"></div>
+      <div class="log-inf">
+        <strong>${esc(t.targetUser||"")} — ${dirLabel[t.direction]||t.direction}</strong>
+        <small>${t.date}${t.note?" · "+esc(t.note):""}</small>
+      </div>
+      <div class="log-rt">
+        <div class="log-amt ${t.direction}">${sign}${unit}${fmt(t.amount)}</div>
+      </div>
+    </div>`;
+  }
+}
+
+function renderByUser(c, txItems, clItems){
+  // Group by username
+  const map={};
+
+  txItems.forEach(t=>{
+    const u=t.username||"(unknown)";
+    if(!map[u]) map[u]={username:u,items:[],stats:{in:0,out:0,coin:0,give_coin:0,take_coin:0,give_money:0,take_money:0}};
+    map[u].items.push({...t,_src:"tx"});
+    map[u].stats[t.type]=(map[u].stats[t.type]||0)+parseFloat(t.amount);
+  });
+
+  clItems.forEach(r=>{
+    const u=r.targetUser||"(unknown)";
+    if(!map[u]) map[u]={username:u,items:[],stats:{in:0,out:0,coin:0,give_coin:0,take_coin:0,give_money:0,take_money:0}};
+    map[u].items.push({...r,_src:"cl"});
+    map[u].stats[r.direction]=(map[u].stats[r.direction]||0)+parseFloat(r.amount);
+  });
+
+  // Sort users by total activity
+  const users=Object.values(map).sort((a,b)=>b.items.length-a.items.length);
+
+  c.innerHTML=users.map((u,idx)=>{
+    const s=u.stats;
+    const chips=[];
+    if(s.in>0)          chips.push(`<span class="chip in">আয় ৳${fmt(s.in)}</span>`);
+    if(s.out>0)         chips.push(`<span class="chip out">ব্যয় ৳${fmt(s.out)}</span>`);
+    if(s.coin>0)        chips.push(`<span class="chip coin">কয়েন ৳${fmt(s.coin)}</span>`);
+    if(s.give_coin>0)   chips.push(`<span class="chip give_coin">+${fmt(s.give_coin)} কয়েন</span>`);
+    if(s.take_coin>0)   chips.push(`<span class="chip take_coin">-${fmt(s.take_coin)} কয়েন</span>`);
+    if(s.give_money>0)  chips.push(`<span class="chip give_money">+৳${fmt(s.give_money)}</span>`);
+    if(s.take_money>0)  chips.push(`<span class="chip take_money">-৳${fmt(s.take_money)}</span>`);
+
+    const bodyId="ubody"+idx;
+    const hdrId="uhdr"+idx;
+    const bodyItems=u.items.sort((a,b)=>new Date(b.date)-new Date(a.date));
+
+    return `<div class="usr-section">
+      <div class="usr-hdr" id="${hdrId}" onclick="toggleUser('${bodyId}','${hdrId}')">
+        <div class="usr-avatar">${u.username[0].toUpperCase()}</div>
+        <div class="usr-info">
+          <strong>${esc(u.username)}</strong>
+          <small>${u.items.length} টি লেনদেন</small>
+          <div class="usr-chips">${chips.join("")}</div>
+        </div>
+        <div class="usr-expand" id="exp${idx}">▾</div>
+      </div>
+      <div class="usr-body" id="${bodyId}" style="display:none">
+        ${bodyItems.map(t=>renderItem(t)).join("")}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function toggleUser(bodyId, hdrId){
+  const body=document.getElementById(bodyId);
+  const hdr=document.getElementById(hdrId);
+  const isOpen=body.style.display!=="none";
+  body.style.display=isOpen?"none":"block";
+  hdr.classList.toggle("collapsed",isOpen);
+  // Find the expand arrow
+  const exp=hdr.querySelector(".usr-expand");
+  if(exp) exp.classList.toggle("open",!isOpen);
+}
+</script>
+</body>
+</html>.'2r
