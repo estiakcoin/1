@@ -3,7 +3,7 @@
 // ================================================================
 
 // 👇 Apps Script deploy করার পর এই URL বসাও
-const GAS_URL ="https://script.google.com/macros/s/AKfycbzSndtFGuVQFdyrY5Wq022ZX829MdUtAKsfMiJx7WVMUd-GdkbsZZLDPHKMCiCG3qY-tg/exec";
+const GAS_URL ="https://script.google.com/macros/s/AKfycbwbQXERFOZoZnGervlZjiQxssvaOjAVP-2wwYxA3dqkXt013B3mubnufsHWI4bLb1IG_A/exec";
 
 const getSession  = () => { try { return JSON.parse(sessionStorage.getItem("_pls")); } catch { return null; } };
 const setSession  = s  => sessionStorage.setItem("_pls", JSON.stringify(s));
